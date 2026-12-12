@@ -61,8 +61,11 @@ def config(store) -> dict:
     return cfg
 
 
+KEY_SUFFIX = ""
+
+
 def key_file(base_dir: Path) -> Path:
-    return base_dir / "anthropic_key.txt"
+    return base_dir / ("anthropic_key" + KEY_SUFFIX + ".txt")
 
 
 def read_key(base_dir: Path) -> str:
@@ -70,7 +73,10 @@ def read_key(base_dir: Path) -> str:
     if env:
         return env
     f = key_file(base_dir)
-    return f.read_text("utf-8").strip() if f.exists() else ""
+    if f.exists():
+        return f.read_text("utf-8").strip()
+    shared = base_dir / "anthropic_key.txt"
+    return shared.read_text("utf-8").strip() if shared.exists() else ""
 
 
 def usage_today(store) -> dict:
@@ -139,11 +145,14 @@ _styles_dirty = 0
 def _styles_db(base_dir: Path) -> dict:
     global _styles, _styles_path
     if _styles is None:
-        _styles_path = base_dir / "ai_styles.json"
+        _styles_path = base_dir / ("ai_styles" + KEY_SUFFIX + ".json")
         try:
             _styles = json.loads(_styles_path.read_text("utf-8"))
         except Exception:
-            _styles = {}
+            try:
+                _styles = json.loads((base_dir / "ai_styles.json").read_text("utf-8"))
+            except Exception:
+                _styles = {}
     return _styles
 
 

@@ -17,12 +17,16 @@ _cache = {}
 
 
 def key_file() -> Path:
-    return Path(m.BASE_DIR) / "roblox_key.txt"
+    return Path(m.BASE_DIR) / ("roblox_key" + getattr(m, "BOT_KEY_SUFFIX", "") + ".txt")
 
 
 def read_key() -> str:
     try:
         return key_file().read_text(encoding="utf-8").strip()
+    except OSError:
+        pass
+    try:
+        return (Path(m.BASE_DIR) / "roblox_key.txt").read_text(encoding="utf-8").strip()
     except OSError:
         return ""
 

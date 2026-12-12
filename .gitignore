@@ -2,7 +2,11 @@
 tokens.json
 token.txt
 anthropic_key.txt
+anthropic_key_2.txt
 roblox_key.txt
+roblox_key_2.txt
+ai_styles.json
+ai_styles_2.json
 *.key
 *.pem
 .env

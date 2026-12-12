@@ -92,6 +92,7 @@ giftcards = _proxy("giftcards")
 leveling = _proxy("leveling")
 auctions = _proxy("auctions")
 aimod = _proxy("aimod")
+ai = _proxy("ai")
 style = _proxy("style")
 ui = _proxy("ui")
 economy = _proxy("economy")
@@ -1823,8 +1824,6 @@ def build_app(ctrl: Controller, key: str, html_path: Path) -> web.Application:
             st["rsshub"] = url
         store.save()
         return ok()
-
-    ai = mod.ai
 
     def ai_payload():
         cfg = ai.config(store)

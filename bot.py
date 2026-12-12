@@ -81,6 +81,8 @@ RED = 0xED4245
 
 BASE_DIR = Path(__file__).resolve().parent
 DATA_FILE = BASE_DIR / os.environ.get("BOT_DATA_FILE", "data.json")
+BOT_KEY_SUFFIX = "_2" if DATA_FILE.name == "data2.json" else ""
+ai.KEY_SUFFIX = BOT_KEY_SUFFIX
 
 DEFAULT_ANTISPAM = {
     "enabled": False,

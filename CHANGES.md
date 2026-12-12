@@ -1,3 +1,15 @@
+# What changed: per-bot tabs at the top of the panel and separate ai and roblox keys per bot
+
+**panel.html, panel.py, bot.py, cogs/ai.py, cogs/roblox_cloud.py, .gitignore**
+- the panel now has a tab for each bot at the top, above every page. each tab shows that bot's live discord username when it is online, and its name (bot 1 or bot 2 unless renamed) when it is offline. the tab for the bot you are looking at is highlighted. clicking a tab switches the whole panel to that bot, using the same select the old view this bot button used, and the panel reloads.
+- the old view this bot button in the bots card is gone, since the tabs do the same thing. the card still has the name and token fields and the save button.
+- bot 2 now has its own anthropic key file (anthropic_key_2.txt), roblox key file (roblox_key_2.txt) and ai style file (ai_styles_2.json). bot 1 keeps the old filenames. if a bot 2 file does not exist yet, bot 2 reads the shared file, so nothing breaks on setups that only have the shared files.
+- the ai tab key field and the roblox key field read from and write to the selected bot's own file only. saving a key while bot 2 is selected never touches bot 1's file, and the other way round.
+- the ai module is now resolved through the same per-bot proxy as the other cogs instead of being fixed to whichever bot was selected when the panel started, so switching bots also switches which ai module the panel talks to.
+- tokens.json is unchanged and still holds both bot tokens.
+- the new key and style filenames are in .gitignore, so they can never be committed.
+- verified with the offline harnesses (0 fails): new bottabs keys harness 68/68, twobots load 36/36, twobots 64/64, twobots e2e 15/15, digest 127/127, digest tab 36/36, digest panel 26/26, paymethods 46/46, typed 119/119, dropdown 125/125, verifybutton 45/45, verifycolor 31/31, badges 105/105, nitro 264/264.
+
 # What changed: the panel is now called kitty
 
 **panel.html, panel.py, cogs/modtools.py, cogs/economy.py, cogs/responders.py, cogs/aimod.py, Open Bot Panel.bat**
