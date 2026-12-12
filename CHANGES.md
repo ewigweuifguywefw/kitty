@@ -1,3 +1,13 @@
+# What changed: coinflip duels // challenge someone to a coinflip
+
+**cogs/economy.py, core/help_menu.py**
+- `,coinflip` already flipped against the house. it now also does duels: `,cf @user 100` challenges them for 100 coins, `,cf @user 100 tails` challenges them with you on tails. the other side gets the opposite side.
+- the challenged person gets a container with accept and decline buttons. only they can press them, and they have 60 seconds. if they decline or run out of time, your bet is refunded.
+- on accept, both bets go in and the coin flips. winner takes the whole pot (both bets, no house edge), loser gets nothing. the result shows both balances.
+- you cannot duel yourself, a bot, or someone already in a duel, and you cannot start a duel you cannot afford. if the other person spends their coins before accepting, the duel is cancelled and you are refunded.
+- solo flips are unchanged, still against the house with the normal edge. the help menu now lists the duel form.
+- verified with a new offline harness (36/36 checks, 0 fails): challenge deducts and sends accept/decline, only the target can click, accept settles the pot and clears the duel, decline and timeout refund, self/bot/no-bet/broke and double-duel are all rejected, accept with a broke target refunds.
+
 # What changed: the look sliders no longer spray unsaved changes text everywhere, and panel see-through works again
 
 **panel.html**

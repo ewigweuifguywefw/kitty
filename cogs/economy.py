@@ -17,6 +17,7 @@ import ui
 m = None
 _db = None
 _playing = set()
+_dueling = set()
 _chat_cd = {}
 
 DEFAULTS = {
@@ -438,6 +439,111 @@ class CrashView(discord.ui.LayoutView):
         await interaction.response.defer()
 
 
+def _resolve_duel_target(ctx, arg):
+    mt = re.fullmatch(r"<@!?(\d{15,20})>", str(arg).strip())
+    uid = int(mt.group(1)) if mt else (int(arg) if str(arg).isdigit() else None)
+    if uid is not None:
+        return ctx.guild.get_member(uid)
+    return ctx.guild.get_member_named(arg)
+
+
+class DuelView(discord.ui.LayoutView):
+    def __init__(self, ctx, target, bet, side):
+        super().__init__(timeout=60)
+        self.ctx, self.target, self.bet, self.side = ctx, target, bet, side
+        self.challenger = ctx.author
+        self.message = None
+        self.resolved = False
+        self.render()
+
+    def _title(self):
+        return f"coinflip duel // {self.challenger.display_name} vs {self.target.display_name}"
+
+    def _sides(self):
+        return ("heads", "tails") if self.side == "h" else ("tails", "heads")
+
+    def render(self):
+        g = self.ctx.guild
+        cs, ts = self._sides()
+        v = card(self._title(), ("bet", money(g, self.bet)),
+                 (self.challenger.display_name, cs), (self.target.display_name, ts),
+                 ("answer", f"{self.target.mention} // 60 seconds"))
+        self.clear_items()
+        for item in list(v.children):
+            v.remove_item(item)
+            if not self.resolved:
+                accept = discord.ui.Button(label="Accept", style=discord.ButtonStyle.success)
+                accept.callback = self._accept
+                decline = discord.ui.Button(label="Decline", style=discord.ButtonStyle.danger)
+                decline.callback = self._decline
+                item.add_item(discord.ui.ActionRow(accept, decline))
+            self.add_item(item)
+        return self
+
+    def _end(self):
+        _dueling.discard((self.ctx.guild.id, self.challenger.id))
+        _dueling.discard((self.ctx.guild.id, self.target.id))
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if interaction.user.id != self.target.id:
+            await interaction.response.send_message("this duel isn't for you.", ephemeral=True)
+            return False
+        return True
+
+    async def _cancel(self, interaction, text):
+        if self.resolved:
+            return
+        self.resolved = True
+        self.stop()
+        self._end()
+        g = self.ctx.guild
+        add(g.id, self.challenger.id, self.bet)
+        e = card(self._title(), ("bet", money(g, self.bet)), ("cancelled", text),
+                 ("refunded", money(g, self.bet)), color=0x80848E)
+        if interaction is not None:
+            await interaction.response.edit_message(view=e)
+        elif self.message is not None:
+            try:
+                await self.message.edit(view=e)
+            except discord.HTTPException:
+                pass
+
+    async def _decline(self, interaction: discord.Interaction):
+        await self._cancel(interaction, f"{self.target.display_name} declined.")
+
+    async def on_timeout(self):
+        await self._cancel(None, f"{self.target.display_name} didn't answer in time.")
+
+    async def _accept(self, interaction: discord.Interaction):
+        if self.resolved:
+            return
+        g = self.ctx.guild
+        if balance(g.id, self.target.id) < self.bet:
+            return await self._cancel(interaction, f"{self.target.display_name} doesn't have {money(g, self.bet)} anymore.")
+        self.resolved = True
+        self.stop()
+        self._end()
+        add(g.id, self.target.id, -self.bet)
+        name = {"h": "heads", "t": "tails"}
+        await interaction.response.edit_message(view=card(self._title(), ("bet", money(g, self.bet)), "flipping…"))
+        await asyncio.sleep(1.2)
+        result = random.choice("ht")
+        winner, loser = (self.challenger, self.target) if result == self.side else (self.target, self.challenger)
+        wbal = settle(g.id, winner.id, self.bet, self.bet * 2)
+        lbal = settle(g.id, loser.id, self.bet, 0)
+        e = card(self._title(), ("bet", money(g, self.bet)),
+                 ("landed on", name[result]),
+                 ("winner", f"{winner.mention} // +{money(g, self.bet)}"),
+                 ("loser", f"{loser.mention} // -{money(g, self.bet)}"),
+                 (f"{winner.display_name} balance", money(g, wbal)),
+                 (f"{loser.display_name} balance", money(g, lbal)), color=m.GREEN)
+        if self.message is not None:
+            try:
+                await self.message.edit(view=e)
+            except discord.HTTPException:
+                pass
+
+
 class Economy(commands.Cog):
     def __init__(self, bot_module):
         global m
@@ -602,11 +708,27 @@ class Economy(commands.Cog):
         return [("result", (extra + "\n" if extra else "") + res)], color
 
     @commands.command(name="coinflip", aliases=["cf", "flip"])
-    async def coinflip_cmd(self, ctx, bet: str = None, side: str = "heads"):
-        side = side.lower()[:1]
+    async def coinflip_cmd(self, ctx, *args: str):
+        target = None
+        bet_raw, side_raw = None, "heads"
+        if args:
+            target = _resolve_duel_target(ctx, args[0])
+            if target is not None:
+                bet_raw = args[1] if len(args) > 1 else None
+                side_raw = args[2] if len(args) > 2 else "heads"
+            else:
+                bet_raw = args[0]
+                side_raw = args[1] if len(args) > 1 else "heads"
+        if target is not None:
+            return await self._duel(ctx, target, bet_raw, side_raw)
+        if not args:
+            return await fail(ctx, "coinflip",
+                              f"flip against the house: `{m.PREFIX}cf 100 tails`\n"
+                              f"duel someone: `{m.PREFIX}cf @user 100`")
+        side = side_raw.lower()[:1]
         if side not in ("h", "t"):
             return await fail(ctx, "coinflip", f"pick `heads` or `tails`, like `{m.PREFIX}cf 100 tails`")
-        bet = await take_bet(ctx, bet)
+        bet = await take_bet(ctx, bet_raw)
         if bet is None:
             return
         g = ctx.guild
@@ -620,6 +742,35 @@ class Economy(commands.Cog):
         sections, color = self._result(g, bet, back, f"landed on {name[result]}")
         e = card(title, ("bet", f"{money(g, bet)} on {name[side]}"), *sections, ("balance", money(g, bal)), color=color)
         await (msg.edit(view=e) if msg else m.safe_send(ctx, view=e))
+
+    async def _duel(self, ctx, target, bet_raw, side_raw):
+        g = ctx.guild
+        side = side_raw.lower()[:1]
+        if side not in ("h", "t"):
+            return await fail(ctx, "coinflip", f"pick `heads` or `tails`, like `{m.PREFIX}cf {target.mention} 100 tails`")
+        if target.bot:
+            return await fail(ctx, "coinflip", "you can't duel a bot.")
+        if target.id == ctx.author.id:
+            return await fail(ctx, "coinflip", f"you can't duel yourself // flip against the house with `{m.PREFIX}cf 100`")
+        ckey = (g.id, ctx.author.id)
+        tkey = (g.id, target.id)
+        if ckey in _dueling or tkey in _dueling:
+            return await fail(ctx, "coinflip", "one of you is already in a duel.")
+        if bet_raw is None:
+            return await fail(ctx, "coinflip", f"how much? like `{m.PREFIX}cf {target.mention} 100`")
+        bet = await take_bet(ctx, bet_raw)
+        if bet is None:
+            return
+        _dueling.add(ckey)
+        _dueling.add(tkey)
+        view = DuelView(ctx, target, bet, side)
+        msg = await m.safe_send(ctx, view=view.render())
+        if msg is None:
+            _dueling.discard(ckey)
+            _dueling.discard(tkey)
+            add(g.id, ctx.author.id, bet)
+            return
+        view.message = msg
 
     @commands.command(name="slots", aliases=["slot", "sl"])
     async def slots_cmd(self, ctx, bet: str = None):
