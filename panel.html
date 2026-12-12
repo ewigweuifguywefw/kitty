@@ -334,6 +334,10 @@ details.more summary::-webkit-details-marker { display: none; }
 .tt-type > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 10px; padding: 12px 14px; }
 .tt-type > summary::-webkit-details-marker { display: none; }
 .tt-type > summary .nm { flex: 1; font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tt-type > summary .em { flex: none; width: 26px; height: 26px; display: grid; place-items: center; overflow: hidden; font-size: 18px; text-align: center; }
+.tt-type > summary .em img { width: 22px; height: 22px; object-fit: contain; }
+.tt-preview .pbtn { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tt-preview .pbtn img { width: 18px; height: 18px; vertical-align: -3px; object-fit: contain; }
 .tt-type > summary .meta { color: var(--muted); font-size: 12.5px; }
 .pill-s { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 99px; background: var(--line); color: var(--muted); text-transform: lowercase; flex: none; }
 .pill-s.paid { background: rgba(35,165,90,.18); color: #5ee08f; } .pill-s.pending { background: rgba(240,178,50,.15); color: #f2c94c; }
@@ -4922,7 +4926,7 @@ const TA_MATCH = [['contains', 'contains it'], ['word', 'has it as a word'], ['s
 const TA_WHO = [['anyone', 'anyone'], ['opener', 'the person who opened it'], ['members', 'anyone but staff'], ['staff', 'staff only']];
 function taRender() {
   const opt = (list, v) => list.map(([k, l]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${l}</option>`).join('');
-  const types = '<option value="">every ticket</option>' + tkTypes.filter(t => t.id).map(t => `<option value="${esc(t.id)}">${esc((t.emoji ? t.emoji + ' ' : '') + t.label)}</option>`).join('');
+  const types = '<option value="">every ticket</option>' + tkTypes.filter(t => t.id).map(t => `<option value="${esc(t.id)}">${esc((emojiText(t.emoji) ? emojiText(t.emoji) + ' ' : '') + t.label)}</option>`).join('');
   $('#ta-list').innerHTML = tkAuto.length ? tkAuto.map((r, i) => `<div class="ta-row" data-ai="${i}">
     <div class="emb-3">
       <label class="f"><span>In</span><select data-a="type">${types.replace(`value="${esc(r.type || '')}"`, `value="${esc(r.type || '')}" selected`)}</select></label>
@@ -4970,7 +4974,7 @@ function txRender() {
     </div>
     <label class="f"><span>Image link (optional)</span><input type="text" data-k="image" placeholder="https://" value="${esc(p.image || '')}"></label>
     <div class="sub-label">Ticket options on this panel (none ticked = all of them)</div>
-    <div class="checks">${opts.length ? opts.map(t => `<label class="chk"><input type="checkbox" data-t="${esc(t.id)}" ${(p.types || []).includes(t.id) ? 'checked' : ''}>${esc(t.emoji ? t.emoji + ' ' : '')}${esc(t.label)}</label>`).join('') : '<span class="muted small">Add ticket options above first.</span>'}</div>
+    <div class="checks">${opts.length ? opts.map(t => `<label class="chk"><input type="checkbox" data-t="${esc(t.id)}" ${(p.types || []).includes(t.id) ? 'checked' : ''}>${emojiHTML(t.emoji, '')} ${esc(t.label)}</label>`).join('') : '<span class="muted small">Add ticket options above first.</span>'}</div>
     <div class="tx-foot"><select data-k="post-ch" style="width:220px">${channelOptions('', 'Post in…')}</select><button class="btn sm" data-a="post">${ico('send')}Save &amp; post</button></div>
   </div>`).join('') : '<div class="empty-note">No extra panels. Add one to put a different set of tickets in another channel.</div>';
 }
@@ -5010,7 +5014,7 @@ function ttPreview() {
   if (!tkTypes.length) { box.innerHTML = '<span class="muted small">No options yet: the panel shows one "' + esc($('#tp-btn')?.value || 'Open ticket') + '" button.</span>'; return; }
   box.innerHTML = tkStyle !== 'buttons'
     ? `<div class="pmenu"><span>${esc($('#tp-ph').value || 'Pick what you need help with…')}</span><span>▾</span></div>`
-    : tkTypes.map(t => `<span class="pbtn ${t.style || 'blurple'}">${esc(t.emoji || '')} ${esc(t.label || 'Unnamed')}</span>`).join('');
+    : tkTypes.map(t => `<span class="pbtn ${t.style || 'blurple'}">${emojiHTML(t.emoji, '')} ${esc(t.label || 'Unnamed')}</span>`).join('');
 }
 function ttRender(openIdx = null) {
   if (tkPanels.length) setTimeout(txRender);
@@ -5019,7 +5023,7 @@ function ttRender(openIdx = null) {
   const catOpts = sel => '<option value="">Same as the main setting</option>' + tkCats.map(x => `<option value="${x.id}" ${x.id === sel ? 'selected' : ''}>${esc(x.name)}</option>`).join('');
   $('#tt-list').innerHTML = tkTypes.length ? tkTypes.map((t, i) => `
     <details class="tt-type" data-ti="${i}" ${opened.has(i) ? 'open' : ''}>
-      <summary><span style="font-size:18px;width:22px;text-align:center">${esc(t.emoji || '🎫')}</span><span class="nm">${esc(t.label || 'Unnamed option')}</span>
+      <summary><span class="em">${emojiHTML(t.emoji, '🎫')}</span><span class="nm">${esc(t.label || 'Unnamed option')}</span>
         <span class="meta">${(t.questions || []).length} question${(t.questions || []).length === 1 ? '' : 's'}</span>
         <button class="btn sm icon-only" data-act="up" title="Move up" ${i === 0 ? 'disabled' : ''}>${ico('up')}</button>
         <button class="btn sm icon-only" data-act="down" title="Move down" ${i === tkTypes.length - 1 ? 'disabled' : ''}>${ico('down')}</button>
@@ -5071,7 +5075,7 @@ $('#tt-add').onclick = () => {
 $('#tt-list').addEventListener('input', e => {
   const d = e.target.closest('details'); if (!d) return; const t = tkTypes[+d.dataset.ti];
   if (e.target.dataset.k === 'colorp') { t.color = e.target.value; const tx = d.querySelector('input[data-k=color]'); if (tx) tx.value = t.color; return; }
-  if (e.target.dataset.k) { t[e.target.dataset.k] = e.target.value; if (['label', 'emoji'].includes(e.target.dataset.k)) { d.querySelector('summary .nm').textContent = t.label || 'Unnamed option'; d.querySelector('summary span').textContent = t.emoji || '🎫'; } ttPreview(); }
+  if (e.target.dataset.k) { t[e.target.dataset.k] = e.target.value; if (['label', 'emoji'].includes(e.target.dataset.k)) { d.querySelector('summary .nm').textContent = t.label || 'Unnamed option'; d.querySelector('summary .em').innerHTML = emojiHTML(t.emoji, '🎫'); } ttPreview(); }
   const qrow = e.target.closest('.tt-q');
   if (qrow && e.target.dataset.q) { const q = t.questions[+qrow.dataset.qi]; const k = e.target.dataset.q; q[k] = k === 'required' ? e.target.checked : k === 'long' ? e.target.value === '1' : e.target.value; }
 });
@@ -5493,6 +5497,8 @@ $('#vf-waiting').onclick = async e => {
 
 function ecoSymbolHTML(tag, url) { return url ? `<img src="${esc(url)}" alt="">` : esc(tag || '🪙'); }
 function tagUrl(tag) { const mt = /^<(a?):\w+:(\d+)>$/.exec(tag || ''); return mt ? `https://cdn.discordapp.com/emojis/${mt[2]}.${mt[1] ? 'gif' : 'png'}` : null; }
+function emojiHTML(v, fallback) { const url = tagUrl((v || '').trim()); if (url) return `<img src="${esc(url)}" alt="">`; if (/^\d+$/.test((v || '').trim())) return esc(fallback || ''); return esc((v || '').trim() || fallback || ''); }
+function emojiText(v) { v = (v || '').trim(); return (v.startsWith('<') || /^\d+$/.test(v)) ? '' : v; }
 function shopRow(it = {}) {
   return `<div class="bonus-row"><select>${roleOptions(it.role || '')}</select><input type="number" min="0" value="${it.price ?? 1000}" style="width:110px" title="Price">
     <input type="text" value="${esc(it.desc || '')}" placeholder="Short description" style="flex:1"><button class="btn sm ghost icon-only" title="Remove">${ico('trash')}</button></div>`;

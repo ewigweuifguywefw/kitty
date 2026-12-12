@@ -122,14 +122,48 @@ def get_type(guild_id: int, tid):
     return next((t for t in cfg(guild_id)["types"] if t.get("id") == tid), None)
 
 
-def _emoji(value):
+_CUSTOM_EMOJI_RE = re.compile(r"^<(?P<animated>a)?:(?P<name>[A-Za-z0-9_]{2,32}):(?P<id>\d{15,25})>$")
+
+
+def _emoji(value, guild=None):
     value = (value or "").strip()
     if not value:
         return None
+    found = _CUSTOM_EMOJI_RE.match(value)
+    if found:
+        return discord.PartialEmoji(name=found.group("name"), id=int(found.group("id")),
+                                    animated=bool(found.group("animated")))
+    if value.isdigit():
+        found_emoji = None
+        if guild is not None:
+            getter = getattr(guild, "get_emoji", None)
+            found_emoji = getter(int(value)) if callable(getter) else next(
+                (e for e in getattr(guild, "emojis", []) or [] if getattr(e, "id", None) == int(value)), None)
+        if found_emoji is None:
+            return None
+        return discord.PartialEmoji(name=found_emoji.name, id=found_emoji.id,
+                                    animated=getattr(found_emoji, "animated", False))
+    if "<" in value or ">" in value:
+        return None
     try:
-        return discord.PartialEmoji.from_str(value)
+        parsed = discord.PartialEmoji.from_str(value)
     except Exception:
         return None
+    if parsed is None or parsed.id is not None:
+        return parsed
+    name = parsed.name or ""
+    if name.isascii():
+        return None
+    return parsed
+
+
+def _emoji_text(value):
+    value = (value or "").strip()
+    if not value or "<" in value or ">" in value or value.isdigit():
+        return ""
+    if not any(ord(ch) > 127 for ch in value):
+        return ""
+    return value
 
 
 def get_panel(guild_id: int, pid):
@@ -163,16 +197,16 @@ def panel_message(guild: discord.Guild, pid: str = None) -> dict:
     placeholder = ((xp or {}).get("placeholder") or c["menu_placeholder"] or "Pick one…")[:150]
     if types and style_ == "menu":
         opts = [discord.SelectOption(label=t["label"][:100] or "Ticket", value=t["id"], description=(t.get("description") or None) and t["description"][:100],
-                                     emoji=_emoji(t.get("emoji"))) for t in types[:25]]
+                                     emoji=_emoji(t.get("emoji"), guild)) for t in types[:25]]
         kids.append(discord.ui.ActionRow(TypeMenu(opts, placeholder, xp["id"] if xp else None)))
     elif types:
-        btns = [TypeButton(t["id"], t["label"][:80] or "Open ticket", _emoji(t.get("emoji")),
+        btns = [TypeButton(t["id"], t["label"][:80] or "Open ticket", _emoji(t.get("emoji"), guild),
                            BUTTON_STYLES.get(t.get("style"), discord.ButtonStyle.primary)) for t in types[:25]]
         for i in range(0, len(btns), 5):
             kids.append(discord.ui.ActionRow(*btns[i:i + 5]))
     else:
         kids.append(discord.ui.ActionRow(OpenButton((c["panel"].get("button_label") or "Open ticket")[:80],
-                                                    c["panel"].get("button_emoji") or None)))
+                                                    _emoji(c["panel"].get("button_emoji"), guild))))
     if not title and not desc and len(kids) == 1:
         kids.insert(0, discord.ui.TextDisplay("### tickets"))
     v = discord.ui.LayoutView(timeout=None)
@@ -308,7 +342,7 @@ def answer_blocks(answers) -> list:
 
 
 def welcome_layouts(guild, member, number, ttype, welcome, reason, answers, pings, show_claim=True):
-    kind = f"{ttype.get('emoji', '')} {ttype['label']}".strip() if ttype.get("label") else "ticket"
+    kind = f"{_emoji_text(ttype.get('emoji'))} {ttype['label']}".strip() if ttype.get("label") else "ticket"
     head = (f"### #{number:04d} // {kind}\n"
             f"-# opened by {member.mention} // <t:{int(time.time())}:R>")
     foot = f"-# {guild.name} // close with the button or {m.PREFIX}close"

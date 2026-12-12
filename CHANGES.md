@@ -1,3 +1,11 @@
+# What changed: ticket panel emojis no longer show as raw text or overlap
+
+**cogs/tickets.py, panel.html**
+- pasting a discord emoji id into a ticket option used to leak the raw `<:name:id>` text into the ticket's first message and into the panel list, where the long string spilled out of its little slot and overlapped the next line. the raw text is gone now.
+- in discord, a ticket option's emoji is only ever used as a real button or menu emoji now. a full `<:name:id>` or animated tag still works, a bare id is looked up in the server and only used if that emoji actually exists there, and a plain word, a broken tag or a bare id that does not exist is dropped instead of showing as text. the ticket's first message no longer prints the emoji as text at all, so it can never show a raw tag there.
+- in the panel, a pasted discord emoji now shows as the actual emoji image in the ticket option row and in the panel preview, a unicode emoji still shows as itself, and a bare id or broken tag shows nothing instead of a long string. the emoji slot is clipped to its own box, so nothing can spill over the option name or the next row.
+- verified with a new offline harness (25/25 checks, 0 fails): full and animated tags parse, bare ids resolve only when the emoji is in the server, malformed tags and plain words are dropped, unicode emojis still work, the posted panel has no raw tag anywhere in it, and the ticket welcome message never contains a raw tag.
+
 # What changed: coinflip duels // challenge someone to a coinflip
 
 **cogs/economy.py, core/help_menu.py**
