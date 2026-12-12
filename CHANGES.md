@@ -1,3 +1,9 @@
+# What changed: card hearts now show as hearts, and the left sidebar scrolls
+
+**panel.html**
+- the little hearts on the cards were showing as the text u2661. the css used a javascript style escape that css does not understand, so it printed the code instead of the heart. the hearts are now the real heart character, so they render pink like the rest of the theme.
+- the left sidebar could not be scrolled, so settings below the fold could only be reached through search. the nav list now scrolls inside the sidebar on its own, with the brand and search staying at the top and your bot card staying pinned at the bottom.
+
 # What changed: per-bot tabs at the top of the panel and separate ai and roblox keys per bot
 
 **panel.html, panel.py, bot.py, cogs/ai.py, cogs/roblox_cloud.py, .gitignore**
