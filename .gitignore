@@ -1,0 +1,27 @@
+# secrets and keys, never commit these
+tokens.json
+token.txt
+anthropic_key.txt
+roblox_key.txt
+*.key
+*.pem
+.env
+
+# live data and databases, stays on the pc only
+data.json
+data2.json
+*.db
+*.sqlite
+*.sqlite3
+
+# logs
+*.log
+
+# install backups and zip staging
+backup_before_*/
+backup_*/
+update/
+
+# python cache
+__pycache__/
+*.pyc
