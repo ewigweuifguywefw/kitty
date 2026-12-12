@@ -17,7 +17,7 @@
   --tint-rgb: 0, 0, 0;
   --accent-rgb: 255, 143, 171;
   --bg: #0b0b0c;
-  --glass: #141416;
+  --glass: rgba(var(--panel-rgb), var(--glass-a));
   --glass-hi: #1e1f22;
   --card: #1e1f22;
   --card2: #1e1f22;
@@ -2178,9 +2178,10 @@ function dirtyScopeFor(btn) {
 function dirtyFields(scope) { return [...scope.querySelectorAll('input, select, textarea')].filter(el => !el.disabled && !['file', 'hidden', 'button'].includes(el.type)); }
 function trackDirty(btn) {
   if (!btn || btn.dataset.dirtyTracked) return;
+  if (!btn.matches('button.sh-save, button.px-save, button[id$="-save"], button#btn-presence')) return;
   const scope = dirtyScopeFor(btn); if (!scope) return;
   btn.dataset.dirtyTracked = '1';
-  const t = { btn, scope, base: new Map(), label: btn.textContent.trim(), dirty: false, touched: false,
+  const t = { btn, scope, base: new Map(), label: btn.textContent.trim().replace(/\s*•\s*unsaved changes\s*$/, ''), dirty: false, touched: false,
     snap() { this.base = new Map(dirtyFields(this.scope).map(el => [el, dirtyFieldValue(el)])); this.touched = false; },
     check() { if (!this.touched) { this.dirty = false; this.btn.classList.remove('unsaved'); if (!this.btn.querySelector('*')) this.btn.textContent = this.label; return false; }
       const cur = dirtyFields(this.scope); let d = cur.length !== this.base.size;

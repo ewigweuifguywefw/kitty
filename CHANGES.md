@@ -1,3 +1,9 @@
+# What changed: the look sliders no longer spray unsaved changes text everywhere, and panel see-through works again
+
+**panel.html**
+- moving a slider in the appearance tab made the words unsaved changes appear all over the swatches and sliders. the cause was the unsaved changes tracker: it watched every button added to the page, including the little color swatch buttons, and when a slider moved it wrote unsaved changes into each swatch button as if it were a save button. the tracker now only watches real save buttons, so the swatches stay clean. the save button label is also cleaned when it is first read, so the text can never pile up.
+- the panel see-through slider did nothing because the cards were solid and nothing read the transparency value it writes. the card, tab and stat surfaces now use the panel color with that transparency, so moving the slider actually makes the panel more or less see-through. the panel color picker still controls the color, the slider controls how see-through it is.
+
 # What changed: card hearts now show as hearts, and the left sidebar scrolls
 
 **panel.html**
