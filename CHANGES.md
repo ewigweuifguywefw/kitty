@@ -1,3 +1,12 @@
+# What changed: the profile card pictures themselves are kitty themed now
+
+**profile_card.py, roblox_card.py (new in repo)**
+- the card picture modules were never in the repo, only on the pc, so the last update could only theme the container around the card. both modules are now written fresh in the kitty theme and live in the repo, so pulling replaces the pc copies.
+- new card look: near black background, pink dot grid, pink outline, avatar in a pink ring, display name and handle, badge/tag pills in pink, stat tiles with pink values, id bottom left, ~$ kitty bottom right. banners and custom backgrounds still show behind with a dark shade over them.
+- roblox cards keep staff and tier colours for the ring and values (owner gold, manager orange, head admin pink red, admin purple, mod blue, trial mod green, hightier gold, midtier red, lowtier blue), everyone else gets kitty pink. verified, terminated, #BOSS, staff, tier and rap bracket tags, main group, past names and roblox badges details all carried over.
+- discord, socials, server and activity cards all use the same renderer, so every profile command matches.
+- verified by rendering real previews: hachikodere roblox card with live data, a discord card with badge pills, a server card with no icon, and a staff roblox card.
+
 # What changed: profile commands are kitty pink now, and ,ui shows more
 
 **cogs/modtools.py, cogs/socials.py, cogs/roblox.py, core/ui.py**
