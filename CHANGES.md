@@ -1,3 +1,13 @@
+# What changed: vouches are one tap now, no more typing a command
+
+**cogs/vouch.py, bot.py**
+- after an order is paid, the bot used to tell the buyer to type `,vouch @seller 5 your message`. most buyers never bothered. the prompt now has five star buttons instead, one tap and the vouch is saved and posted to the vouch channel.
+- only the buyer can tap them, anyone else gets a private not for you reply. tapping a different star later changes the rating instead of making a second vouch.
+- after tapping a star the message turns into a thank you with an add a message button. tapping it opens a small box where the buyer can write something, and it gets added to the vouch and to the post in the vouch channel.
+- `,vouch` still works as before for anyone who wants to type one, and if the buyer already tapped a star for that order, typing `,vouch` in the ticket updates their vouch instead of making a duplicate.
+- if the buyer does nothing, the ticket close still auto gives a 5 star vouch like before.
+- verified with a new offline harness (40/40 checks, 0 fails): prompt has five star buttons and no type-this-command text, buyer tap saves and posts and edits the prompt to a thank you, non-buyer is rejected, re-tap updates without duplicating, message button opens the box and saves the text, vouch command updates instead of duplicating, auto vouch still works and skips when already vouched.
+
 # What changed: ticket panel emojis no longer show as raw text or overlap
 
 **cogs/tickets.py, panel.html**

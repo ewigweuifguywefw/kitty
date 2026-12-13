@@ -228,6 +228,7 @@ class ModBot(commands.Bot):
                                proxy.TestPayoutButton, proxy.TestMethodMenu, proxy.TestPanelMenu,
                                proxy.PassPostButton, proxy.PassPostMenu)
         self.add_dynamic_items(crypto.OrderButton)
+        self.add_dynamic_items(vouch.VouchStarButton, vouch.VouchMessageButton)
         self.add_dynamic_items(giveaways.AddressButton)
         self.add_dynamic_items(giveaways.UsernameButton, giveaways.ConfirmButton)
         self.add_dynamic_items(bundles.BundleButton, bundles.BundleMenu)
