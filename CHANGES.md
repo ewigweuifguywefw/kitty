@@ -1,3 +1,13 @@
+# What changed: profile commands are kitty pink now, and ,ui shows more
+
+**cogs/modtools.py, cogs/socials.py, cogs/roblox.py, core/ui.py**
+- every profile command container now uses the kitty pink accent like the rest of the bot: `,ui`, roblox, tiktok, instagram, twitch, youtube, x, steam and mourn, picture cards and text fallbacks both. before, ,ui fell back to blurple, socials used each platform's colour, and roblox used staff colour or nothing.
+- `,ui` body now shows the badge marks line (the pink cat badge emojis, words until they are uploaded), a status/activity line, and the roles line, with the display name as the subtitle when it differs from the username. the card picture ring is kitty pink when the user has no colour of their own instead of the old default.
+- `,ui` now also recognises hypesquad events and bug hunter lvl 2 badges, on the card, in the marks line and in the text fallback.
+- the ,ui text fallback was rebuilt in the same theme: pink accent, discord // name title, lowercase rows for id, created, joined, top role, status, roles, warnings only when there are any, badges shown even when the person is not in the server.
+- core/ui.py card() learned an accent argument so text cards can be themed the same way panels already could.
+- verified offline: badge harness 105/105 and a new profile theme harness 12/12 (pink accents on card and text fallback, hypesquad events and bug hunter lvl 2 tags, pink card fallback).
+
 # What changed: vouches are one tap now, no more typing a command
 
 **cogs/vouch.py, bot.py**

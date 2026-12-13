@@ -9,6 +9,7 @@ from urllib.parse import quote
 import aiohttp
 import discord
 
+import style
 import ui
 from discord.ext import commands
 
@@ -759,7 +760,8 @@ def text_card(p):
         lines.append("-# " + " // ".join(p["tags"]))
     rows = [(t[1], str(t[0]) + (f" // {t[3]}" if len(t) > 3 and t[3] else "")) for t in p["tiles"]]
     rows += [(lab, str(val)[:1000]) for lab, val in p["details"]]
-    return ui.card(f"{p['platform']} // {p['handle']}", "\n".join(lines), rows, thumb=p["avatar"])
+    return ui.card(f"{p['platform']} // {p['handle']}", "\n".join(lines), rows, thumb=p["avatar"],
+                   accent=style.ACCENT)
 
 
 def bio_text(p):
@@ -797,7 +799,7 @@ async def send_profile(cog, ctx, platform, raw):
         return await m.err(ctx, f"{platform} isn't answering right now. try again in a minute.", title=platform)
     if buf:
         view = ui.picture_panel(f"{platform} // {p['handle']}", f"attachment://{platform}.png", bio_text(p),
-                                accent=profile_card.ACCENT.get(platform), buttons=link_buttons(p))
+                                accent=style.ACCENT, buttons=link_buttons(p))
         kw = {"file": discord.File(buf, filename=f"{platform}.png")}
     else:
         view, kw = Links(p, text_card(p)), {}

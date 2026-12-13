@@ -16,10 +16,12 @@ from discord.ext import commands
 FLAG_BADGES = (
     ("staff", "discord staff"),
     ("partner", "partner"),
+    ("hypesquad", "hypesquad events"),
     ("early_supporter", "early supporter"),
-    ("active_developer", "active dev"),
-    ("verified_bot_developer", "bot dev"),
     ("bug_hunter", "bug hunter"),
+    ("bug_hunter_level_2", "bug hunter lvl 2"),
+    ("verified_bot_developer", "bot dev"),
+    ("active_developer", "active dev"),
     ("discord_certified_moderator", "mod alumni"),
 )
 
@@ -597,16 +599,37 @@ class ModTools(commands.Cog):
             except Exception as ex:
                 print(f"userinfo picture failed: {ex!r}")
                 return await self.userinfo_text(ctx, user, member)
+        await refresh_app_emojis(ctx.bot)
         lines = [user.mention]
+        marks = [badge_mark(ctx.bot, t, t) for t in p["tags"]]
+        if marks:
+            lines.append(" ".join(marks))
         if member:
+            act = next((a for a in member.activities if a.type != discord.ActivityType.custom), None)
+            custom = next((a for a in member.activities if a.type == discord.ActivityType.custom), None)
+            bits = []
+            st = str(member.status)
+            if st != "offline":
+                bits.append({"dnd": "busy"}.get(st, st))
+            if act and act.name:
+                verb = {discord.ActivityType.playing: "playing", discord.ActivityType.listening: "listening to",
+                        discord.ActivityType.watching: "watching", discord.ActivityType.streaming: "streaming",
+                        discord.ActivityType.competing: "competing in"}.get(act.type, "")
+                extra = f" // {act.title}" if isinstance(act, discord.Spotify) else ""
+                bits.append(f"{verb} {act.name}{extra}".strip())
+            if custom and (custom.state or custom.name):
+                bits.append(custom.state or custom.name)
+            if bits:
+                lines.append("-# " + " // ".join(bits))
             roles = [r.mention for r in reversed(member.roles) if not r.is_default()]
             if roles:
                 lines.append(f"-# roles // {len(roles)}; " + " ".join(roles[:15]) + (f" +{len(roles) - 15}" if len(roles) > 15 else ""))
         buttons = [CopyIdButton(user.id), ui.link("avatar", user.display_avatar.replace(size=1024).url, "image")]
         if getattr(full, "banner", None):
             buttons.append(ui.link("banner", full.banner.replace(size=1024).url, "image"))
+        sub = user.display_name if user.display_name != user.name else None
         view = ui.picture_panel(f"discord // {user.name}", "attachment://discord.png", "\n".join(lines)[:3000],
-                                accent=p.get("accent") or (88, 101, 242), buttons=buttons)
+                                sub=sub, accent=style.ACCENT, buttons=buttons)
         try:
             await ctx.reply(view=view, file=discord.File(buf, filename="discord.png"), mention_author=False,
                             allowed_mentions=discord.AllowedMentions.none())
@@ -689,6 +712,8 @@ class ModTools(commands.Cog):
             color = member.color.to_rgb()
         elif getattr(full, "accent_color", None):
             color = full.accent_color.to_rgb()
+        if color is None:
+            color = (255, 143, 171)
         badges = {t: BADGE_EMOJI[t] for t in tags if t in BADGE_EMOJI}
         return {"platform": "discord", "handle": user.name, "display": user.display_name, "tags": tags,
                 "badges": badges, "tiles": tiles[:6], "details": details[:4], "left_note": f"id {user.id}",
@@ -696,39 +721,57 @@ class ModTools(commands.Cog):
 
     async def userinfo_text(self, ctx, user, member):
         await refresh_app_emojis(ctx.bot)
-        rows = [("ID", f"`{user.id}`"),
-                ("Account created", f"<t:{int(user.created_at.timestamp())}:D> (<t:{int(user.created_at.timestamp())}:R>)")]
+        marks = []
+        if user.bot:
+            marks.append(badge_mark(ctx.bot, "bot", "bot"))
+        if ctx.guild.owner_id == user.id:
+            marks.append(badge_mark(ctx.bot, "owner", "owner"))
+        flags = getattr(user, "public_flags", None)
+        if flags:
+            for attr, word in FLAG_BADGES:
+                if getattr(flags, attr, False):
+                    marks.append(badge_mark(ctx.bot, word, word))
+        if member and member.premium_since:
+            marks.append(badge_mark(ctx.bot, "booster", "booster"))
+        lines = [user.mention]
+        if marks:
+            lines.append(" ".join(marks))
+        rows = [("id", f"`{user.id}`"),
+                ("created", f"<t:{int(user.created_at.timestamp())}:D> (<t:{int(user.created_at.timestamp())}:R>)")]
         if member:
-            rows.append(("Joined server", f"<t:{int(member.joined_at.timestamp())}:D> (<t:{int(member.joined_at.timestamp())}:R>)" if member.joined_at else "?"))
-            roles = [r.mention for r in reversed(member.roles) if not r.is_default()]
-            rows.append((f"Roles ({len(roles)})", " ".join(roles[:25]) or "None"))
-            status = []
+            rows.append(("joined", f"<t:{int(member.joined_at.timestamp())}:D> (<t:{int(member.joined_at.timestamp())}:R>)" if member.joined_at else "?"))
+            if not member.top_role.is_default():
+                rows.append(("top role", member.top_role.mention))
+            bits = []
+            st = str(member.status)
+            if st != "offline":
+                bits.append({"dnd": "busy"}.get(st, st))
+            act = next((a for a in member.activities if a.type != discord.ActivityType.custom), None)
+            custom = next((a for a in member.activities if a.type == discord.ActivityType.custom), None)
+            if act and act.name:
+                verb = {discord.ActivityType.playing: "playing", discord.ActivityType.listening: "listening to",
+                        discord.ActivityType.watching: "watching", discord.ActivityType.streaming: "streaming",
+                        discord.ActivityType.competing: "competing in"}.get(act.type, "")
+                extra = f" // {act.title}" if isinstance(act, discord.Spotify) else ""
+                bits.append(f"{verb} {act.name}{extra}".strip())
+            if custom and (custom.state or custom.name):
+                bits.append(custom.state or custom.name)
             if member.is_timed_out():
-                status.append(f"{badge_mark(ctx.bot, 'timed out', '🔇')} Timed out until <t:{int(member.timed_out_until.timestamp())}:R>")
+                bits.append(f"{badge_mark(ctx.bot, 'timed out', 'timed out')} until <t:{int(member.timed_out_until.timestamp())}:R>")
             if str(member.id) in cfg(ctx.guild.id)["jailed"]:
-                status.append(f"{badge_mark(ctx.bot, 'jailed', '🔒')} Jailed")
-            if member.premium_since:
-                status.append(f"{badge_mark(ctx.bot, 'booster', '💎')} Server booster")
-            if status:
-                rows.append(("Status", "\n".join(status)))
-            marks = []
-            if user.bot:
-                marks.append(badge_mark(ctx.bot, "bot", "bot"))
-            if ctx.guild.owner_id == user.id:
-                marks.append(badge_mark(ctx.bot, "owner", "owner"))
-            flags = getattr(user, "public_flags", None)
-            if flags:
-                for attr, word in FLAG_BADGES:
-                    if getattr(flags, attr, False):
-                        marks.append(badge_mark(ctx.bot, word, word))
-            if marks:
-                rows.append(("Badges", " ".join(marks)))
+                bits.append(badge_mark(ctx.bot, "jailed", "jailed"))
+            if bits:
+                rows.append(("status", " // ".join(bits)))
+            roles = [r.mention for r in reversed(member.roles) if not r.is_default()]
+            rows.append((f"roles // {len(roles)}", " ".join(roles[:25]) + (f" +{len(roles) - 25}" if len(roles) > 25 else "") or "none"))
         else:
-            rows.append(("Server", "Not in this server"))
+            rows.append(("server", "not in this server"))
         warns = warnings_of(ctx.guild.id, user.id)
-        rows.append(("Warnings", str(len(warns))))
-        e = ui.card(str(user), "", rows, thumb=user.display_avatar.url,
-                    footer="This is a bot account" if user.bot else None)
+        if warns:
+            rows.append(("warnings", str(len(warns))))
+        sub = user.display_name if user.display_name != user.name else None
+        e = ui.panel(f"discord // {user.name}", "\n".join(lines), rows, sub=sub, accent=style.ACCENT,
+                     thumb=user.display_avatar.url, footer=f"id {user.id}")
         await m.safe_send(ctx, view=e)
 
     @commands.Cog.listener()

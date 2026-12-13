@@ -115,12 +115,12 @@ def rows_text(rows) -> str:
 
 
 def card(title: str = None, text: str = "", rows=(), kind: str = "info", footer: str = None,
-         thumb: str = None, image: str = None, icon_name: str = None) -> discord.ui.LayoutView:
+         thumb: str = None, image: str = None, icon_name: str = None, accent: int = None) -> discord.ui.LayoutView:
     body = text or ""
     if rows:
         body = (body + "\n\n" if body else "") + rows_text(rows)
     if title:
-        return panel(title, body, kind=kind, footer=footer, thumb=thumb, image=image,
+        return panel(title, body, kind=kind, footer=footer, thumb=thumb, image=image, accent=accent,
                      icon_name=icon_name or KIND_ICON.get(kind, ""))
     parts = []
     if thumb:
@@ -135,7 +135,7 @@ def card(title: str = None, text: str = "", rows=(), kind: str = "info", footer:
     if not parts:
         parts.append(discord.ui.TextDisplay("​"))
     v = discord.ui.LayoutView(timeout=None)
-    v.add_item(container(*parts, kind=kind))
+    v.add_item(container(*parts, kind=kind, accent=accent))
     return v
 
 
