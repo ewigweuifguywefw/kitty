@@ -921,11 +921,10 @@ def panel_data(guild_id: int) -> dict:
 def _ago_seconds(text):
     t=(text or "").lower()
     if "unknown" in t: return None
-    if any(x in t for x in ("second","minute","hour")): return 0
-    mt=re.search(r"(\d+)\s*(day|week|month|year)",t)
+    mt=re.search(r"(\d+|a|an)\s*(second|minute|hour|day|week|month|year)s?\s*ago",t)
     if not mt: return None
-    n=int(mt.group(1)); u=mt.group(2)
-    return n*{"day":86400,"week":604800,"month":2592000,"year":31536000}[u]
+    n=1 if mt.group(1) in ("a","an") else int(mt.group(1))
+    return n*{"second":1,"minute":60,"hour":3600,"day":86400,"week":604800,"month":2592000,"year":31536000}[mt.group(2)]
 
 def parse_owners(page):
     out={}
@@ -933,9 +932,17 @@ def parse_owners(page):
         mt=re.search(r"/player/(\d+)[^>]*>([^<]+)</a>",row)
         if not mt: continue
         uid=int(mt.group(1)); name=html.unescape(mt.group(2)).strip()
-        text=re.sub(r"<[^>]+>"," ",row); text=html.unescape(re.sub(r"\s+"," ",text))
-        ago=re.search(r"(\d+\s*(?:seconds?|minutes?|hours?|days?|weeks?|months?|years?)\s*ago|unknown)",text,re.I)
-        out[uid]={"id":uid,"name":name,"last":ago.group(1).lower() if ago else "","ago":_ago_seconds(ago.group(1) if ago else "")}
+        cells=[html.unescape(re.sub(r"\s+"," ",re.sub(r"<[^>]+>"," ",c))).strip()
+               for c in re.findall(r"<td[^>]*>(.*?)</td>",row,re.S|re.I)]
+        last=cells[3] if len(cells)>3 else ""
+        if _ago_seconds(last) is None and "unknown" not in last.lower():
+            text=" ".join(cells)
+            ago=re.search(r"((?:\d+|a|an)\s*(?:seconds?|minutes?|hours?|days?|weeks?|months?|years?)\s*ago|unknown)",text,re.I)
+            last=ago.group(1).lower() if ago else ""
+        owner={"id":uid,"name":name,"last":last.lower(),"ago":_ago_seconds(last)}
+        old=out.get(uid)
+        if old is None or (owner["ago"] is not None and (old["ago"] is None or owner["ago"]<old["ago"])):
+            out[uid]=owner
     return list(out.values())
 
 async def fetch_owners(asset_id):
@@ -953,19 +960,7 @@ async def fetch_owners(asset_id):
                 r=await cs.get(url,allow_redirects=True)
                 if r.status_code==200: page=r.text
         except Exception: pass
-    owners=parse_owners(page or "")
-    if owners: return owners
-    try:
-        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=15,connect=5)) as ss:
-            async with ss.get("https://api.rolimons.com/tradeads/v1/getrecentads") as r:
-                data=await r.json(content_type=None) if r.status==200 else {}
-        for ad in (data.get("trade_ads") or []):
-            try:
-                if int(asset_id) in [int(x) for x in (ad[4].get("items") or [])]:
-                    owners.append({"id":int(ad[2]),"name":str(ad[3]),"last":"trade ad","ago":max(0,int(time.time())-int(ad[1]))})
-            except Exception: continue
-    except Exception: pass
-    return owners
+    return parse_owners(page or "")
 
 async def fetch_presence(ids):
     out={}
@@ -1079,13 +1074,24 @@ class Limiteds(commands.Cog):
         asset_id=int(mt.group(1))
         info=await fetch_item(asset_id)
         owners=await fetch_owners(asset_id)
-        owners=[o for o in owners if o.get("ago") is not None and o["ago"]<=7*86400]
-        pres=await fetch_presence([o["id"] for o in owners[:100]])
+        owners.sort(key=lambda o:(o["ago"] is None,o["ago"] or 0))
+        owners=owners[:300]
+        pres=await fetch_presence([o["id"] for o in owners])
+        now=int(time.time())
         for o in owners:
             pr=pres.get(o["id"]) or {}
             o["presence"]=int(pr.get("userPresenceType") or 0)
-            o["place"]=pr.get("placeId"); o["game"]=pr.get("gameId")
+            o["place"]=pr.get("placeId") or pr.get("rootPlaceId"); o["game"]=pr.get("gameId")
             o["joinable"]=o["presence"]==2 and bool(o["place"] and o["game"])
+            if o["presence"] in (1,2,3):
+                o["ago"]=0
+            elif pr.get("lastOnline"):
+                try:
+                    seen=datetime.datetime.fromisoformat(str(pr["lastOnline"]).replace("Z","+00:00"))
+                    o["ago"]=max(0,now-int(seen.timestamp()))
+                    o["last"]="recently" if o["ago"]<3600 else f"{o['ago']//3600}h ago" if o["ago"]<86400 else f"{o['ago']//86400}d ago"
+                except Exception: pass
+        owners=[o for o in owners if o.get("ago") is not None and o["ago"]<=7*86400]
         owners.sort(key=lambda o:(0 if o["joinable"] else 1 if o["presence"] in (1,2,3) else 2,o["ago"]))
         name=(info or {}).get("name") or str(asset_id)
         if not owners:
