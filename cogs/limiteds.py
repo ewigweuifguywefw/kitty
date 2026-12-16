@@ -918,6 +918,68 @@ def panel_data(guild_id: int) -> dict:
                         "test": bool(o.get("test"))} for o in recent]}
 
 
+def _ago_seconds(text):
+    t=(text or "").lower()
+    if "unknown" in t: return None
+    if any(x in t for x in ("second","minute","hour")): return 0
+    mt=re.search(r"(\d+)\s*(day|week|month|year)",t)
+    if not mt: return None
+    n=int(mt.group(1)); u=mt.group(2)
+    return n*{"day":86400,"week":604800,"month":2592000,"year":31536000}[u]
+
+def parse_owners(page):
+    out={}
+    for row in re.findall(r"<tr[^>]*>(.*?)</tr>",page or "",re.S|re.I):
+        mt=re.search(r"/player/(\d+)[^>]*>([^<]+)</a>",row)
+        if not mt: continue
+        uid=int(mt.group(1)); name=html.unescape(mt.group(2)).strip()
+        text=re.sub(r"<[^>]+>"," ",row); text=html.unescape(re.sub(r"\s+"," ",text))
+        ago=re.search(r"(\d+\s*(?:seconds?|minutes?|hours?|days?|weeks?|months?|years?)\s*ago|unknown)",text,re.I)
+        out[uid]={"id":uid,"name":name,"last":ago.group(1).lower() if ago else "","ago":_ago_seconds(ago.group(1) if ago else "")}
+    return list(out.values())
+
+async def fetch_owners(asset_id):
+    page=None
+    url=f"https://www.rolimons.com/item/{int(asset_id)}"
+    headers={"User-Agent":"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0 Safari/537.36","Accept":"text/html"}
+    try:
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=20,connect=5),headers=headers) as ss:
+            async with ss.get(url) as r:
+                if r.status==200: page=await r.text()
+    except Exception: pass
+    if (not page or "just a moment" in page.lower()) and _ChromeSession is not None:
+        try:
+            async with _ChromeSession(impersonate="chrome",timeout=20) as cs:
+                r=await cs.get(url,allow_redirects=True)
+                if r.status_code==200: page=r.text
+        except Exception: pass
+    owners=parse_owners(page or "")
+    if owners: return owners
+    try:
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=15,connect=5)) as ss:
+            async with ss.get("https://api.rolimons.com/tradeads/v1/getrecentads") as r:
+                data=await r.json(content_type=None) if r.status==200 else {}
+        for ad in (data.get("trade_ads") or []):
+            try:
+                if int(asset_id) in [int(x) for x in (ad[4].get("items") or [])]:
+                    owners.append({"id":int(ad[2]),"name":str(ad[3]),"last":"trade ad","ago":max(0,int(time.time())-int(ad[1]))})
+            except Exception: continue
+    except Exception: pass
+    return owners
+
+async def fetch_presence(ids):
+    out={}
+    for i in range(0,len(ids),100):
+        try:
+            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=15,connect=5)) as ss:
+                async with ss.post("https://presence.roblox.com/v1/presence/users",json={"userIds":ids[i:i+100]}) as r:
+                    data=await r.json(content_type=None) if r.status==200 else {}
+            for u in data.get("userPresences") or []:
+                out[int(u["userId"])]=u
+        except Exception: pass
+    return out
+
+
 class Limiteds(commands.Cog):
     def __init__(self, bot_module):
         global m
@@ -1005,6 +1067,37 @@ class Limiteds(commands.Cog):
         else:
             rows.append(("value", "no rate set for this server yet"))
         await ctx.send(view=ui.panel("rap", rows=rows))
+
+
+    @commands.command(name="find")
+    @commands.guild_only()
+    @commands.cooldown(1,20,commands.BucketType.user)
+    async def find_cmd(self,ctx,*,arg:str=""):
+        mt=re.search(r"(\d{3,})",arg or "")
+        if not mt:
+            return await ctx.send(view=ui.panel("find",f"usage; `{m.PREFIX}find <item id>`",kind="err",accent=0xff8fab))
+        asset_id=int(mt.group(1))
+        info=await fetch_item(asset_id)
+        owners=await fetch_owners(asset_id)
+        owners=[o for o in owners if o.get("ago") is not None and o["ago"]<=7*86400]
+        pres=await fetch_presence([o["id"] for o in owners[:100]])
+        for o in owners:
+            pr=pres.get(o["id"]) or {}
+            o["presence"]=int(pr.get("userPresenceType") or 0)
+            o["place"]=pr.get("placeId"); o["game"]=pr.get("gameId")
+            o["joinable"]=o["presence"]==2 and bool(o["place"] and o["game"])
+        owners.sort(key=lambda o:(0 if o["joinable"] else 1 if o["presence"] in (1,2,3) else 2,o["ago"]))
+        name=(info or {}).get("name") or str(asset_id)
+        if not owners:
+            return await ctx.send(view=ui.panel("find",f"**{name.lower()}**\nno owners online in the last 7 days found.",accent=0xff8fab))
+        lines=[]
+        for o in owners[:15]:
+            tag="joinable" if o["joinable"] else "online" if o["presence"] in (1,2,3) else o["last"]
+            line=f"[{o['name']}](https://www.roblox.com/users/{o['id']}/profile) · {tag}"
+            if o["joinable"]:
+                line+=f" · [join](https://www.roblox.com/games/start?placeId={o['place']}&gameInstanceId={o['game']})"
+            lines.append(line)
+        await ctx.send(view=ui.panel("find",f"**{name.lower()}**\n" + "\n".join(lines),accent=0xff8fab))
 
     @commands.command(name="check", aliases=["poisoncheck", "uaidcheck"])
     @commands.guild_only()
