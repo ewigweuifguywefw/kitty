@@ -1,3 +1,8 @@
+# What changed: roblox commands back to how they were
+
+**cogs/roblox.py**
+- reverted the kitty pink accent change, roblox commands use their original staff/tier accent again.
+
 # What changed: the profile card pictures themselves are kitty themed now
 
 **profile_card.py, roblox_card.py (new in repo)**

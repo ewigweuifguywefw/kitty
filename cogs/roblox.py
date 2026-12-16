@@ -9,7 +9,6 @@ import aiohttp
 import roblox_card
 import discord
 
-import style
 import ui
 from discord.ext import commands
 
@@ -476,14 +475,14 @@ class ProfilePanel(discord.ui.LayoutView):
         buttons = [ui.link("profile", profile_url(p["id"]), "user"),
                    ui.link("games", f"https://www.roblox.com/users/{p['id']}/profile#!/creations", "game"),
                    ui.link("trade", trade_url(p["id"]), "trade"), self.avatar_btn]
-        ui.picture_panel(pic["title"], "attachment://roblox.png", pic["body"], accent=style.ACCENT, buttons=buttons, view=self)
+        ui.picture_panel(pic["title"], "attachment://roblox.png", pic["body"], accent=pic["accent"], buttons=buttons, view=self)
 
     async def avatar(self, interaction: discord.Interaction):
         await interaction.response.defer(ephemeral=True, thinking=True)
         url = await fetch_avatar(self.uid)
         if not url:
             return await interaction.followup.send("couldn't load that avatar right now.", ephemeral=True)
-        await interaction.followup.send(view=ui.panel(f"{self.name}'s avatar", image=url, accent=style.ACCENT), ephemeral=True)
+        await interaction.followup.send(view=ui.panel(f"{self.name}'s avatar", image=url), ephemeral=True)
 
     async def on_timeout(self):
         self.avatar_btn.disabled = True
@@ -516,14 +515,14 @@ class ProfileView(discord.ui.LayoutView):
             parts += [ui.divider(), ui.text(content)]
         parts.append(discord.ui.ActionRow(*buttons[:5]))
         parts.append(ui.text(f"-# user id {p['id']}"))
-        self.add_item(ui.container(*parts, accent=style.ACCENT))
+        self.add_item(ui.container(*parts))
 
     async def avatar(self, interaction: discord.Interaction):
         await interaction.response.defer(ephemeral=True, thinking=True)
         url = await fetch_avatar(self.uid)
         if not url:
             return await interaction.followup.send("couldn't load that avatar right now.", ephemeral=True)
-        await interaction.followup.send(view=ui.panel(f"{self.name}'s avatar", image=url, accent=style.ACCENT), ephemeral=True)
+        await interaction.followup.send(view=ui.panel(f"{self.name}'s avatar", image=url), ephemeral=True)
 
     async def on_timeout(self):
         self.avatar_btn.disabled = True
