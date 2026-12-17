@@ -29,6 +29,10 @@ def stars_text(n: int) -> str:
     return "★" * n + "☆" * (5 - n)
 
 
+def from_label(v: dict) -> str:
+    return f"<@{v['from']}>" if v.get("from") else "manual"
+
+
 def add_vouch(guild_id: int, target_id: int, from_id: int, stars: int, text: str = "", order: str = "", auto: bool = False,
               amount: float = 0, manual: bool = False, by=None) -> dict:
     v = {"for": int(target_id), "from": int(from_id), "stars": max(1, min(5, int(stars))), "text": (text or "").strip()[:500],
@@ -136,7 +140,7 @@ def panel_data(guild_id: int) -> dict:
 
 
 def vouch_view(guild, target, v: dict) -> discord.ui.LayoutView:
-    rows = [("for", target.mention), ("from", f"<@{v['from']}>"),
+    rows = [("for", target.mention), ("from", from_label(v)),
             ("rating", f"{stars_text(v['stars'])} ({v['stars']}/5)")]
     if v.get("text"):
         rows.append(("said", v["text"]))
@@ -490,7 +494,7 @@ class Vouch(commands.Cog):
             return await ctx.send(view=view, allowed_mentions=discord.AllowedMentions.none())
         lines = [f"vouches; **{s['count']}**", f"average; {stars_text(round(s['average']))} ({s['average']}/5)", ""]
         for v in s["recent"]:
-            line = f"{stars_text(v['stars'])} <@{v['from']}>"
+            line = f"{stars_text(v['stars'])} {from_label(v)}"
             if v.get("amount"):
                 line += f" // ${float(v['amount']):,.2f}"
             if v["text"]:

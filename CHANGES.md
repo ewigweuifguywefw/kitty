@@ -1,3 +1,8 @@
+# What changed: manual server vouches say manual
+
+**cogs/vouch.py**
+- panel server vouches added without a buyer now show as manual in ,vouches and on vouch cards instead of <@0>.
+
 # What changed: panel vouches by number and payment mark paid
 
 **cogs/vouch.py, panel.py, panel.html**
