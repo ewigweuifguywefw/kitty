@@ -328,6 +328,8 @@ def order_embed(o: dict) -> discord.ui.LayoutView:
         lines.append(("pay within", f"<t:{int(o['expires'])}:R>"))
     if o.get("test") and o["status"] == "confirmed":
         lines.append(("transaction", "test order, no real transaction"))
+    elif o.get("manual"):
+        lines.append(("transaction", f"marked paid by staff <@{o['manual_by']}>" if o.get("manual_by") else "marked paid by staff"))
     elif o.get("txid"):
         lines.append(("transaction", f"[view on explorer]({info['tx'].format(o['txid'])})"))
     if o.get("note"):
@@ -344,10 +346,11 @@ def order_embed(o: dict) -> discord.ui.LayoutView:
                  footer=footer, thumb=thumb, extra_view=order_view(o))
 
 
-class OrderButton(discord.ui.DynamicItem[discord.ui.Button], template=r"cr:(?P<act>addr|amt|cancel):(?P<oid>[a-z0-9]{6,12})"):
-    LABELS = {"addr": ("Copy address", "📋", discord.ButtonStyle.secondary),
-              "amt": ("Copy amount", "🔢", discord.ButtonStyle.secondary),
-              "cancel": ("Cancel", None, discord.ButtonStyle.danger)}
+class OrderButton(discord.ui.DynamicItem[discord.ui.Button], template=r"cr:(?P<act>addr|amt|cancel|paid):(?P<oid>[a-z0-9]{6,12})"):
+    LABELS = {"addr": ("copy address", "📋", discord.ButtonStyle.secondary),
+              "amt": ("copy amount", "🔢", discord.ButtonStyle.secondary),
+              "paid": ("mark paid", "✅", discord.ButtonStyle.success),
+              "cancel": ("cancel", None, discord.ButtonStyle.danger)}
 
     def __init__(self, act: str, oid: str):
         label, emoji, style_ = self.LABELS[act]
@@ -361,16 +364,25 @@ class OrderButton(discord.ui.DynamicItem[discord.ui.Button], template=r"cr:(?P<a
     async def callback(self, interaction: discord.Interaction):
         o = orders().get(self.oid)
         if o is None:
-            return await interaction.response.send_message("That order doesn't exist anymore.", ephemeral=True)
+            return await interaction.response.send_message("that invoice doesn't exist anymore.", ephemeral=True)
         if self.act == "addr":
             return await interaction.response.send_message(o["address"], ephemeral=True)
         if self.act == "amt":
             return await interaction.response.send_message(fmt(o["coin"], o["units"]), ephemeral=True)
         import tickets
-        if not (tickets.is_staff(interaction.user) or interaction.user.id == o["by"]):
-            return await interaction.response.send_message("Only staff can cancel payment requests.", ephemeral=True)
+        staff = interaction.guild is not None and tickets.is_staff(interaction.user)
+        if self.act == "paid":
+            if not staff:
+                return await interaction.response.send_message("only staff can mark an invoice as paid.", ephemeral=True)
+            await interaction.response.defer(ephemeral=True)
+            problem = await mark_paid(o, interaction.user)
+            if problem:
+                return await interaction.followup.send(problem, ephemeral=True)
+            return await interaction.followup.send("marked paid and logged as confirmed money.", ephemeral=True)
+        if not (staff or interaction.user.id == o["by"]):
+            return await interaction.response.send_message("only staff can cancel payment requests.", ephemeral=True)
         if o["status"] in ("confirmed", "cancelled"):
-            return await interaction.response.send_message("This order is already finished.", ephemeral=True)
+            return await interaction.response.send_message("this invoice is already finished.", ephemeral=True)
         o["status"] = "cancelled"
         m.store.save()
         await interaction.response.edit_message(view=order_embed(o))
@@ -379,7 +391,8 @@ class OrderButton(discord.ui.DynamicItem[discord.ui.Button], template=r"cr:(?P<a
 def order_view(o: dict):
     v = discord.ui.View(timeout=None)
     if o["status"] in ("pending", "seen", "expired"):
-        for act in ("addr", "amt", "cancel"):
+        acts = ("addr", "amt", "cancel") if o.get("test") or o.get("giveaway") else ("addr", "amt", "paid", "cancel")
+        for act in acts:
             v.add_item(OrderButton(act, o["id"]))
     return v
 
@@ -417,6 +430,22 @@ def linked_order(o: dict):
         import limiteds
         return limiteds.orders(o["guild"]).get(o["limited"])
     return None
+
+
+async def mark_paid(o: dict, by) -> str:
+    if o.get("test") or o.get("giveaway"):
+        return "this invoice can't be marked paid."
+    if o["status"] not in ("pending", "seen", "expired"):
+        return "this invoice is already finished."
+    if o.get("shop") or o.get("robux") or o.get("limited") or o.get("sub"):
+        linked = linked_order(o)
+        if linked is None or linked.get("status") != "pending":
+            return "the linked order is not pending anymore, so nothing was logged."
+    o.update(status="confirmed", confs=o["need"], got=o["units"], manual=True,
+             manual_by=getattr(by, "id", None), manual_at=time.time(), late=o["status"] == "expired")
+    m.store.save()
+    await _confirmed(o, by=by)
+    return ""
 
 
 async def create_request(interaction: discord.Interaction, coin: str, usd: float, test: bool = False, shop_order: str = None, robux_order: str = None, limited_order: str = None, sub_order: str = None):
@@ -543,7 +572,7 @@ async def _update_message(o, *, finished=False):
     return ch
 
 
-async def _confirmed(o):
+async def _confirmed(o, by=None):
     if o.get("status") == "cancelled":
         return
     linked = linked_order(o)
@@ -552,8 +581,12 @@ async def _confirmed(o):
     ch = await _update_message(o, finished=True)
     info = COINS[o["coin"]]
     late = " (paid after the timer, at the original locked price)" if o.get("late") else ""
-    tx_line = ("transaction; test order, no real transaction" if o.get("test")
-               else f"transaction; [view on explorer]({info['tx'].format(o['txid'])})")
+    if o.get("test"):
+        tx_line = "transaction; test order, no real transaction"
+    elif o.get("manual"):
+        tx_line = f"transaction; marked paid by staff <@{o['manual_by']}>" if o.get("manual_by") else "transaction; marked paid by staff"
+    else:
+        tx_line = f"transaction; [view on explorer]({info['tx'].format(o['txid'])})"
     desc = (f"received; **{fmt(o['coin'], o.get('got', o['units']))} {o['coin'].upper()}** (${o['usd']}){late}\n"
             f"confirmations; {o['confs']}/{o['need']}\n" + tx_line)
     footer = f"test order {o['id']} // not a real payment" if o.get("test") else f"order {o['id']}"
@@ -568,8 +601,9 @@ async def _confirmed(o):
     log_id = cfg(o["guild"])["log_channel"] if guild else None
     log = guild.get_channel(log_id) if guild and log_id and not o.get("test") else None
     if log:
+        extra = f"\nconfirmed by; {by.mention}" if by else ""
         log_view = _card("✅ payment confirmed",
-                         desc + f"\nchannel; <#{o['channel']}>\nrequested by; <@{o['by']}>\nfor; <@{o['for']}>",
+                         desc + f"\nchannel; <#{o['channel']}>\nrequested by; <@{o['by']}>\nfor; <@{o['for']}>" + extra,
                          accent=style.semantic(0x57F287), footer=footer)
         try:
             await log.send(view=log_view)
@@ -577,19 +611,34 @@ async def _confirmed(o):
             pass
     if o.get("shop"):
         import shop
-        asyncio.create_task(shop.on_paid(o["guild"], o["shop"], o["coin"].upper(), test=bool(o.get("test"))))
+        asyncio.create_task(shop.on_paid(o["guild"], o["shop"], o["coin"].upper(), by=by, test=bool(o.get("test"))))
     if o.get("sub"):
         import shop
-        asyncio.create_task(shop.on_paid(o["guild"], o["sub"], o["coin"].upper(), test=bool(o.get("test"))))
+        asyncio.create_task(shop.on_paid(o["guild"], o["sub"], o["coin"].upper(), by=by, test=bool(o.get("test"))))
     if o.get("robux"):
         import robuxshop
-        asyncio.create_task(robuxshop.on_paid(o["guild"], o["robux"], o["coin"].upper(), test=bool(o.get("test"))))
+        asyncio.create_task(robuxshop.on_paid(o["guild"], o["robux"], o["coin"].upper(), by=by, test=bool(o.get("test"))))
     if o.get("limited"):
         import limiteds
-        asyncio.create_task(limiteds.on_paid(o["guild"], o["limited"], o["coin"].upper(), test=bool(o.get("test"))))
+        asyncio.create_task(limiteds.on_paid(o["guild"], o["limited"], o["coin"].upper(), by=by, test=bool(o.get("test"))))
     if o.get("giveaway"):
         import giveaways
         asyncio.create_task(giveaways.on_invoice_paid(o))
+    if not o.get("test") and not o.get("giveaway") and not (o.get("shop") or o.get("sub") or o.get("robux") or o.get("limited")) and not o.get("logged"):
+        o["logged"] = True
+        m.store.save()
+        if guild is not None:
+            try:
+                import shop
+                await shop.record_spend(guild, int(o["for"]), float(o["usd"]))
+            except Exception as ex:
+                print(f"Crypto: spend for invoice {o['id']} failed: {ex!r}")
+            if ch is not None:
+                try:
+                    import vouch
+                    await vouch.prompt_for_order(guild, {"id": o["id"], "user": int(o["for"])}, ch)
+                except Exception as ex:
+                    print(f"Crypto: vouch prompt for invoice {o['id']} failed: {ex!r}")
     print(f"Crypto: {'TEST ' if o.get('test') else ''}order {o['id']} confirmed ({o['coin'].upper()} {fmt(o['coin'], o.get('got', o['units']))}, tx {o['txid']}).")
 
 

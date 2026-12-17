@@ -1,4 +1,5 @@
 import copy
+import re
 import time
 
 import discord
@@ -28,11 +29,17 @@ def stars_text(n: int) -> str:
     return "★" * n + "☆" * (5 - n)
 
 
-def add_vouch(guild_id: int, target_id: int, from_id: int, stars: int, text: str = "", order: str = "", auto: bool = False) -> dict:
+def add_vouch(guild_id: int, target_id: int, from_id: int, stars: int, text: str = "", order: str = "", auto: bool = False,
+              amount: float = 0, manual: bool = False, by=None) -> dict:
     v = {"for": int(target_id), "from": int(from_id), "stars": max(1, min(5, int(stars))), "text": (text or "").strip()[:500],
          "order": order or "", "at": time.time()}
     if auto:
         v["auto"] = True
+    if amount:
+        v["amount"] = round(float(amount), 2)
+    if manual:
+        v["manual"] = True
+        v["manual_by"] = int(by) if by else None
     vouches(guild_id).setdefault(str(target_id), []).append(v)
     m.store.save()
     return v
@@ -53,6 +60,7 @@ def _vouch_for_order(guild_id: int, order_id: str):
 
 
 def _find_order(guild_id: int, oid: str):
+    import crypto
     import limiteds
     import robuxshop
     import shop
@@ -60,6 +68,9 @@ def _find_order(guild_id: int, oid: str):
         o = source(guild_id).get(oid)
         if o:
             return o
+    o = crypto.orders().get(oid)
+    if o and int(o.get("guild") or 0) == int(guild_id):
+        return {"id": oid, "user": int(o.get("for") or 0)}
     for gid, g in m.store.data.get("guilds", {}).items():
         for key in ("shop_orders", "robux_orders", "limited_orders"):
             o = (g.get(key) or {}).get(oid)
@@ -69,14 +80,19 @@ def _find_order(guild_id: int, oid: str):
 
 
 def server_totals(guild_id: int) -> dict:
+    import crypto
     import limiteds
     import robuxshop
     import shop
     all_vouches = [v for lst in vouches(guild_id).values() for v in lst]
-    received = 0.0
+    received = sum(float(v.get("amount") or 0) for v in all_vouches if v.get("manual"))
     for source in (shop.orders(guild_id), robuxshop.orders(guild_id), limiteds.orders(guild_id)):
         received += sum(float(o.get("price") or 0) for o in source.values()
                         if o.get("status") == "paid" and not o.get("test"))
+    received += sum(float(o.get("usd") or 0) for o in crypto.orders().values()
+                    if int(o.get("guild") or 0) == int(guild_id) and o.get("status") == "confirmed"
+                    and not o.get("test") and not o.get("giveaway")
+                    and not (o.get("shop") or o.get("sub") or o.get("robux") or o.get("limited")))
     spent = sum(float(v or 0) for v in shop.spend_totals(guild_id).values())
     return {"vouches": len(all_vouches),
             "average": round(sum(v["stars"] for v in all_vouches) / len(all_vouches), 2) if all_vouches else None,
@@ -124,8 +140,12 @@ def vouch_view(guild, target, v: dict) -> discord.ui.LayoutView:
             ("rating", f"{stars_text(v['stars'])} ({v['stars']}/5)")]
     if v.get("text"):
         rows.append(("said", v["text"]))
+    if v.get("amount"):
+        rows.append(("paid", f"${float(v['amount']):,.2f}"))
     if v.get("order"):
         rows.append(("order", f"`{v['order']}`"))
+    if v.get("manual_by"):
+        rows.append(("added by", f"<@{v['manual_by']}>"))
     return ui.panel("vouch", rows=rows, icon_name="star")
 
 
@@ -159,7 +179,7 @@ async def _refresh_vouch_post(guild, v: dict):
         pass
 
 
-class VouchStarButton(discord.ui.DynamicItem[discord.ui.Button], template=r"vouch:star:(?P<oid>[a-z0-9]{6}):(?P<stars>[1-5])"):
+class VouchStarButton(discord.ui.DynamicItem[discord.ui.Button], template=r"vouch:star:(?P<oid>[a-z0-9]{6,12}):(?P<stars>[1-5])"):
     def __init__(self, oid: str, stars: int):
         super().__init__(discord.ui.Button(
             label="★" * int(stars),
@@ -203,7 +223,7 @@ class VouchStarButton(discord.ui.DynamicItem[discord.ui.Button], template=r"vouc
             await interaction.response.send_message("vouch saved, thanks!", ephemeral=True)
 
 
-class VouchMessageButton(discord.ui.DynamicItem[discord.ui.Button], template=r"vouch:msg:(?P<oid>[a-z0-9]{6})"):
+class VouchMessageButton(discord.ui.DynamicItem[discord.ui.Button], template=r"vouch:msg:(?P<oid>[a-z0-9]{6,12})"):
     def __init__(self, oid: str):
         super().__init__(discord.ui.Button(
             label="add a message", style=discord.ButtonStyle.secondary,
@@ -248,6 +268,88 @@ class VouchMessageModal(discord.ui.Modal, title="add a message to your vouch"):
         m.store.save()
         await _refresh_vouch_post(guild, v)
         await interaction.response.send_message("message added to your vouch, thanks!", ephemeral=True)
+
+
+def parse_amount(text: str):
+    raw = (text or "").strip().replace("$", "").replace(",", "")
+    if not re.fullmatch(r"\d+(?:\.\d{1,2})?", raw):
+        return None
+    amount = round(float(raw), 2)
+    return amount if 0 < amount <= 100000 else None
+
+
+async def add_manual_vouch(guild, buyer, amount: float = 0, text: str = "", by=None):
+    seller = guild.owner
+    if seller is None:
+        return None, None, "couldn't find the seller."
+    if buyer is None or getattr(buyer, "bot", False):
+        return None, None, "that buyer can't be vouched for."
+    if int(buyer.id) == int(seller.id):
+        return None, None, "the seller can't vouch for themselves."
+    v = add_vouch(guild.id, int(seller.id), int(buyer.id), 5, text, "", amount=amount,
+                  manual=True, by=getattr(by, "id", by))
+    msg = await post_vouch(guild, seller, v)
+    if msg is not None:
+        v["msg"] = msg.id
+        m.store.save()
+    total = None
+    if amount:
+        import shop
+        total = await shop.record_spend(guild, int(buyer.id), float(amount))
+    return v, total, ""
+
+
+class ManualVouchModal(discord.ui.Modal, title="add vouch"):
+    buyer = discord.ui.TextInput(label="buyer", placeholder="@user or user id", max_length=40)
+    amount = discord.ui.TextInput(label="amount paid", placeholder="50", required=False, max_length=20)
+    message = discord.ui.TextInput(label="message", required=False, max_length=500,
+                                   style=discord.TextStyle.paragraph)
+
+    async def on_submit(self, interaction: discord.Interaction):
+        guild = interaction.guild
+        if guild is None:
+            return await interaction.response.send_message("this only works in the server.", ephemeral=True)
+        import tickets
+        if not tickets.is_staff(interaction.user):
+            return await interaction.response.send_message("only staff can add vouches.", ephemeral=True)
+        found = re.search(r"\d{15,25}", self.buyer.value or "")
+        member = guild.get_member(int(found.group())) if found else None
+        if member is None and found:
+            try:
+                member = await guild.fetch_member(int(found.group()))
+            except discord.HTTPException:
+                member = None
+        if member is None:
+            return await interaction.response.send_message("couldn't find that buyer in the server.", ephemeral=True)
+        amount = parse_amount(self.amount.value) if (self.amount.value or "").strip() else 0
+        if amount is None:
+            return await interaction.response.send_message("amount must be a dollar amount like 50 or 50.00.", ephemeral=True)
+        await interaction.response.defer(ephemeral=True)
+        v, total, problem = await add_manual_vouch(guild, member, amount, self.message.value or "", interaction.user)
+        if problem:
+            return await interaction.followup.send(problem, ephemeral=True)
+        rows = [("buyer", member.mention), ("rating", "★★★★★ (5/5)")]
+        if amount:
+            rows += [("paid", f"${amount:,.2f}"), ("total spend", f"${total:,.2f}")]
+        await interaction.followup.send(view=ui.panel("vouch added", rows=rows, icon_name="star"), ephemeral=True)
+
+
+class ManualVouchButton(discord.ui.DynamicItem[discord.ui.Button], template=r"vouch:add"):
+    def __init__(self):
+        super().__init__(discord.ui.Button(label="add vouch", style=discord.ButtonStyle.success,
+                                           custom_id="vouch:add"))
+
+    @classmethod
+    async def from_custom_id(cls, interaction, item, match):
+        return cls()
+
+    async def callback(self, interaction: discord.Interaction):
+        if interaction.guild is None:
+            return await interaction.response.send_message("this only works in the server.", ephemeral=True)
+        import tickets
+        if not tickets.is_staff(interaction.user):
+            return await interaction.response.send_message("only staff can add vouches.", ephemeral=True)
+        await interaction.response.send_modal(ManualVouchModal())
 
 
 async def prompt_for_order(guild, order: dict, channel):
@@ -314,19 +416,49 @@ class Vouch(commands.Cog):
             m.store.save()
         await _say(ctx, "vouch", f"vouch saved for {member.mention} ({stars}/5). thanks!", kind="ok")
 
+    @commands.command(name="addvouch", aliases=["manualvouch"])
+    @commands.guild_only()
+    async def addvouch_cmd(self, ctx, buyer: discord.Member = None, *, rest: str = ""):
+        usage = f"`{m.PREFIX}addvouch @buyer 50 great service`"
+        import tickets
+        if not tickets.is_staff(ctx.author):
+            return await _say(ctx, "add vouch", "only staff can add vouches.", kind="err")
+        if buyer is None:
+            return await _say(ctx, "add vouch", "say who bought it.", kind="err", usage=usage)
+        parts = (rest or "").strip().split(None, 1)
+        amount, text = 0, (rest or "").strip()
+        if parts and re.fullmatch(r"\$?\d[\d,]*(?:\.\d{1,2})?", parts[0]):
+            amount = parse_amount(parts[0])
+            if amount is None:
+                return await _say(ctx, "add vouch", "amount must be a dollar amount like 50 or 50.00.", kind="err", usage=usage)
+            text = parts[1].strip() if len(parts) > 1 else ""
+        v, total, problem = await add_manual_vouch(ctx.guild, buyer, amount, text, ctx.author)
+        if problem:
+            return await _say(ctx, "add vouch", problem, kind="err", usage=usage)
+        rows = [("buyer", buyer.mention), ("rating", "★★★★★ (5/5)")]
+        if amount:
+            rows += [("paid", f"${amount:,.2f}"), ("total spend", f"${total:,.2f}")]
+        view = ui.panel("vouch added", rows=rows, buttons=[ManualVouchButton()], icon_name="star")
+        await ctx.send(view=view, allowed_mentions=discord.AllowedMentions.none())
+
     @commands.command(name="vouches", aliases=["vouchlist"])
     @commands.guild_only()
     async def vouches_cmd(self, ctx, member: discord.Member = None):
         target = member or ctx.author
         s = summary(ctx.guild.id, target.id)
+        import tickets
+        buttons = [ManualVouchButton()] if tickets.is_staff(ctx.author) else []
         if not s["count"]:
-            return await _say(ctx, "vouches", f"{target.mention} has no vouches yet.")
+            view = ui.panel("vouches", f"{target.mention} has no vouches yet.", buttons=buttons, icon_name="star")
+            return await ctx.send(view=view, allowed_mentions=discord.AllowedMentions.none())
         lines = [f"vouches; **{s['count']}**", f"average; {stars_text(round(s['average']))} ({s['average']}/5)", ""]
         for v in s["recent"]:
             line = f"{stars_text(v['stars'])} <@{v['from']}>"
+            if v.get("amount"):
+                line += f" // ${float(v['amount']):,.2f}"
             if v["text"]:
                 line += f" // {v['text']}"
             line += f" // <t:{int(v['at'])}:R>"
             lines.append(line)
-        view = ui.panel(f"vouches // {target.display_name}", "\n".join(lines), icon_name="star")
+        view = ui.panel(f"vouches // {target.display_name}", "\n".join(lines), buttons=buttons, icon_name="star")
         await ctx.send(view=view, allowed_mentions=discord.AllowedMentions.none())

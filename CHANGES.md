@@ -1,3 +1,10 @@
+# What changed: invoice mark paid and manual vouches
+
+**cogs/crypto.py, cogs/vouch.py, bot.py, core/help_menu.py**
+- crypto invoices now have a staff mark paid button for payments the watcher misses. it confirms the invoice once, logs it as confirmed money, and linked shop, robux, limited and subscription orders run their normal paid flow, including spend, tiers, buyer role, sales log, receipt and vouch prompt.
+- standalone confirmed invoices also count toward the buyer spend and tiers and prompt for a vouch. test and giveaway invoices do not get the button and do not count as sales.
+- staff can add a vouch by hand with `,addvouch @buyer 50 great service`, or with the add vouch button on `,vouches`. the amount is optional; when given it counts toward the buyer spend, tiers, buyer role and server received total.
+
 # What changed: giveaways can have a chosen winner
 
 **cogs/giveaways.py, panel.py, panel.html, core/help_menu.py**
