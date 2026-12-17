@@ -36,7 +36,8 @@ def defaults() -> dict:
             "min_messages": 0, "bonus_roles": {}, "ping": "", "dm_winners": True, "button_label": "Enter",
             "button_emoji": "🎉", "winner_message": "🎉 Congrats {winners}! You won **{prize}**!",
             "prize_type": "", "coin": "", "amount_usd": 0.0, "robux_amount": 0, "payouts": {},
-            "nitro_code": "", "nitro_tried": [], "nitro_delivered": False, "nitro_delivered_to": 0}
+            "nitro_code": "", "nitro_tried": [], "nitro_delivered": False, "nitro_delivered_to": 0,
+            "chosen_winners": []}
 
 
 def _color(g):
@@ -194,6 +195,7 @@ async def start(guild: discord.Guild, channel: discord.TextChannel, host_id: int
     g["winners"] = max(1, min(int(g["winners"]), 50))
     if g.get("prize_type") == "nitro":
         g["winners"] = 1
+    g["chosen_winners"] = clean_chosen(g.get("chosen_winners"), guild)[:g["winners"]]
     g.update({"guild": guild.id, "channel": channel.id, "host": host_id, "entrants": [], "ended": False,
               "winner_ids": [], "ends_at": time.time() + max(10, int(g["duration"]))})
     if g.get("prize_type") == "crypto" and g.get("coin"):
@@ -215,6 +217,18 @@ async def start(guild: discord.Guild, channel: discord.TextChannel, host_id: int
     m.store.save()
     print(f"Giveaway started in #{channel} ({guild.name}): {g['prize']}")
     return g
+
+
+def clean_chosen(raw, guild=None) -> list:
+    out = []
+    for value in raw or []:
+        try:
+            uid = int(str(value).strip().strip("<@!>"))
+        except (TypeError, ValueError):
+            continue
+        if uid > 0 and uid not in out and (guild is None or guild.get_member(uid) is not None):
+            out.append(uid)
+    return out
 
 
 def pick_winners(g, guild: discord.Guild, count: int, exclude=()) -> list:
@@ -814,7 +828,9 @@ async def end(g, early=False):
     channel, msg = await _get_message(g)
     g["ended"] = True
     g["ends_at"] = time.time() if early else g["ends_at"]
-    winners = pick_winners(g, channel.guild, g["winners"]) if channel else []
+    winners = clean_chosen(g.get("chosen_winners"), channel.guild)[:g["winners"]] if channel else []
+    if channel and len(winners) < g["winners"]:
+        winners += pick_winners(g, channel.guild, g["winners"] - len(winners), exclude=set(winners))
     g["winner_ids"] = winners
     m.store.save()
     if msg:
@@ -866,6 +882,37 @@ async def reroll(g, count: int = 1):
     if g.get("prize_type") == "nitro" and winners:
         await deliver_nitro(g)
     return winners
+
+
+async def choose(g, raw_ids, guild):
+    ids = clean_chosen(raw_ids, guild)
+    if not g.get("ended"):
+        g["chosen_winners"] = ids[:g["winners"]]
+        m.store.save()
+        return g["chosen_winners"]
+    fresh = [uid for uid in ids if uid not in g.get("winner_ids", [])]
+    if not fresh:
+        return []
+    channel, msg = await _get_message(g)
+    g["chosen_winners"] = clean_chosen(list(g.get("chosen_winners") or []) + fresh, guild)
+    g["winner_ids"] = list(g.get("winner_ids", [])) + fresh
+    m.store.save()
+    if msg:
+        try:
+            await msg.edit(view=embed_for(g))
+        except discord.HTTPException:
+            pass
+    if channel:
+        await announce(g, channel, fresh, reroll=True)
+    if g.get("prize_type") == "crypto":
+        for w in fresh:
+            await prompt_address(g, w)
+    if g.get("prize_type") == "robux":
+        for w in fresh:
+            await prompt_username(g, w)
+    if g.get("prize_type") == "nitro":
+        await deliver_nitro(g)
+    return fresh
 
 
 async def cancel(g):
@@ -1001,6 +1048,34 @@ class Giveaways(commands.Cog):
         if g.get("ended"):
             return await m.err(ctx, f"That giveaway already ended. Use `{m.PREFIX}greroll` to pick someone new.")
         await end(g, early=True)
+
+    @commands.command(name="gpick", aliases=["gchoose", "gwinner"])
+    @commands.guild_only()
+    @commands.has_permissions(manage_guild=True)
+    async def gpick(self, ctx, message_id: str, *, who: str = ""):
+        g = find_in(ctx.guild.id, message_id)
+        if g is None:
+            return await m.err(ctx, "couldn't find that giveaway. use the giveaway message's id or link.")
+        if who.strip().lower() in ("none", "random", "clear", "off"):
+            if g.get("ended"):
+                return await m.err(ctx, "that giveaway already ended.")
+            g["chosen_winners"] = []
+            m.store.save()
+            return await m.ok(ctx, "winner is random again.", title="giveaway")
+        ids = [member.id for member in ctx.message.mentions]
+        ids += [int(x) for x in re.findall(r"\b\d{15,22}\b", who)]
+        ids = clean_chosen(ids, ctx.guild)
+        if not ids:
+            return await m.err(ctx, f"use `{m.PREFIX}gpick <id> @user` to choose the winner, or `{m.PREFIX}gpick <id> random` to clear it.")
+        if not g.get("ended") and len(ids) > g["winners"]:
+            return await m.err(ctx, f"this giveaway has {g['winners']} winner{'s' if g['winners'] != 1 else ''}, pick that many or fewer.")
+        picked = await choose(g, ids, ctx.guild)
+        if not picked:
+            return await m.err(ctx, "they already won this giveaway.")
+        names = ", ".join(f"<@{uid}>" for uid in picked)
+        if g.get("ended"):
+            return await m.ok(ctx, f"{names} won **{g['prize']}**.", title="giveaway")
+        return await m.ok(ctx, f"{names} will win **{g['prize']}** when it ends.", title="giveaway")
 
     @commands.command(name="greroll", aliases=["reroll"])
     @commands.guild_only()

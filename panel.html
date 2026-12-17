@@ -1115,6 +1115,7 @@ input[type=number] { font-variant-numeric: tabular-nums; }
             <label class="f"><span>Ping</span><select id="gw-ping"></select></label>
           </div>
           <label class="f"><span>Description (optional)</span><textarea id="gw-desc" rows="2" maxlength="2000" placeholder="Anything people should know."></textarea></label>
+          <label class="f"><span>Chosen winner user IDs (optional, blank = random)</span><input type="text" id="gw-chosen" placeholder="123456789012345678"></label>
           <details class="more"><summary>Looks</summary>
             <div class="emb-3">
               <label class="f"><span>Color</span><div class="color-row"><input type="color" id="gw-colorp" value="#e0569c"><input type="text" id="gw-color" value="#e0569c" maxlength="7"></div></label>
@@ -4214,8 +4215,9 @@ async function loadGiveaways() {
   let list; try { list = await api(`/guilds/${state.guildId}/giveaways`); } catch (e) { return toast(e.message, true); }
   $('#gw-list').innerHTML = list.length ? list.map(g => `<div class="gw-row" data-id="${g.id}">
     <span class="state ${g.ended ? '' : 'live'}">${g.ended ? 'Ended' : 'Live'}</span>
-    <div class="main"><b>${esc(g.prize)}</b><span>${g.entries} entr${g.entries === 1 ? 'y' : 'ies'} · ${g.ended ? (g.winner_names.length ? 'Won by ' + esc(g.winner_names.join(', ')) : 'No winner') : 'ends ' + new Date(g.ends_at * 1000).toLocaleString()} · hosted by ${esc(g.host_name)}${(g.prize_type === 'crypto' || g.prize_type === 'robux') && g.ended ? ' · payout: ' + esc(g.payout_state || 'awaiting') : ''}</span></div>
+    <div class="main"><b>${esc(g.prize)}</b><span>${g.entries} entr${g.entries === 1 ? 'y' : 'ies'} · ${g.ended ? (g.winner_names.length ? 'Won by ' + esc(g.winner_names.join(', ')) : 'No winner') : 'ends ' + new Date(g.ends_at * 1000).toLocaleString()} · hosted by ${esc(g.host_name)}${(g.prize_type === 'crypto' || g.prize_type === 'robux') && g.ended ? ' · payout: ' + esc(g.payout_state || 'awaiting') : ''}${!g.ended && g.chosen_names?.length ? ' · chosen: ' + esc(g.chosen_names.join(', ')) : ''}</span></div>
     <a class="btn sm ghost" href="${g.url}" target="_blank">Open</a>
+    <button class="btn sm" data-a="choose">Choose winner</button>
     ${g.ended ? '<button class="btn sm" data-a="reroll">Reroll</button>' : '<button class="btn sm" data-a="end">End now</button>'}
     <button class="btn sm ghost icon-only" data-a="cancel" title="Delete">${ico('trash')}</button></div>`).join('') : '<div class="empty-note">No giveaways yet.</div>';
 }
@@ -4224,7 +4226,9 @@ $('#gw-list').onclick = async e => {
   const id = b.closest('.gw-row').dataset.id, a = b.dataset.a;
   if (a === 'end' && !await confirmBox('End it now?', 'Winners are picked right away.', 'End now')) return;
   if (a === 'cancel' && !await confirmBox('Delete this giveaway?', 'Its message is deleted and nobody wins.', 'Delete')) return;
-  const r = await act(() => api(`/giveaways/${id}/${a}`, 'POST', {}), { end: 'Ended.', reroll: 'Picked a new winner.', cancel: 'Deleted.' }[a]);
+  let body = {};
+  if (a === 'choose') { const who = prompt('winner user id(s), or random to clear', ''); if (who === null) return; body = { winner_ids: who }; }
+  const r = await act(() => api(`/giveaways/${id}/${a}`, 'POST', body), { end: 'Ended.', reroll: 'Picked a new winner.', cancel: 'Deleted.', choose: 'Winner chosen.' }[a]);
   if (r) loadGiveaways();
 };
 $('#gw-start').onclick = async () => {
@@ -4235,12 +4239,12 @@ $('#gw-start').onclick = async () => {
     winner_message: $('#gw-winmsg').value, host_id: $('#gw-host').value.trim(),
     required_roles: $$('#gw-req input:checked').map(i => i.value), blocked_roles: $$('#gw-block input:checked').map(i => i.value),
     min_account_days: +$('#gw-acc').value || 0, min_server_days: +$('#gw-srv').value || 0, min_messages: +$('#gw-msgs').value || 0,
-    bonus_roles: bonus, dm_winners: $('#gw-dm').checked };
+    bonus_roles: bonus, dm_winners: $('#gw-dm').checked, chosen_winners: $('#gw-chosen').value.trim() };
   if (!body.channel_id) return toast('Pick a channel first.', true);
   $('#gw-start').disabled = true;
   const r = await act(() => api(`/guilds/${state.guildId}/giveaways`, 'POST', body), 'Giveaway started!');
   $('#gw-start').disabled = false;
-  if (r) { $('#gw-prize').value = ''; $('#gw-desc').value = ''; loadGiveaways(); }
+  if (r) { $('#gw-prize').value = ''; $('#gw-desc').value = ''; $('#gw-chosen').value = ''; loadGiveaways(); }
 };
 
 function tpColor() { if (/^#[0-9a-f]{6}$/i.test($('#tp-color').value)) $('#tp-colorp').value = $('#tp-color').value; }

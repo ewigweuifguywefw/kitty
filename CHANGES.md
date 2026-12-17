@@ -1,3 +1,10 @@
+# What changed: giveaways can have a chosen winner
+
+**cogs/giveaways.py, panel.py, panel.html, core/help_menu.py**
+- `,gpick <id> @user` chooses who wins a live giveaway, `,gpick <id> random` clears it back to random. on an ended giveaway it makes that person a winner right away, with the same announcement and prize prompts as a reroll.
+- panel start form has a chosen winner user ids field, blank stays random. every giveaway row has a choose winner button, and a live chosen winner shows in the row.
+- chosen winners win even if they never entered. if fewer are chosen than the winner count, the rest are picked random from entrants as before.
+
 # What changed: roblox commands back to how they were
 
 **cogs/roblox.py**

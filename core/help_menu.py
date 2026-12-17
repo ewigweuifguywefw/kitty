@@ -54,7 +54,7 @@ CATEGORIES = [
         ("{p}premium", "your premium // activate, deactivate // staff: give <user> [days], remove, list"),
     ]),
     ("community", "community", "giveaways, verification, auto responders", [
-        ("{p}gstart <10m / 1d> <winners> <prize>", "start a giveaway // {p}gend <id> // {p}greroll <id> // {p}glist"),
+        ("{p}gstart <10m / 1d> <winners> <prize>", "start a giveaway // {p}gpick <id> @user chooses the winner // {p}gend <id> // {p}greroll <id> // {p}glist"),
         ("{p}verify <member>", "verify someone // {p}unverify // {p}verifypanel [#channel] // {p}verifycheck"),
         ("{p}customize", "change your onboarding answers"),
         ("{p}ar add <trigger> | <response>", "auto responder // {p}ar list // {p}ar remove <#>"),

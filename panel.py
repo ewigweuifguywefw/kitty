@@ -2547,6 +2547,8 @@ def build_app(ctrl: Controller, key: str, html_path: Path) -> web.Application:
         return {**{k: v for k, v in x.items() if k not in ("entrants", "winner_ids", "required_roles", "blocked_roles", "bonus_roles")},
                 "id": str(x["id"]), "channel": str(x["channel"]), "host_name": host.display_name if host else str(x["host"]),
                 "entries": len(x["entrants"]), "winner_names": [getattr(g.get_member(w), "display_name", str(w)) for w in x.get("winner_ids", [])],
+                "chosen_names": [getattr(g.get_member(w), "display_name", str(w)) for w in x.get("chosen_winners", [])],
+                "chosen_winners": [str(w) for w in x.get("chosen_winners", [])],
                 "payout_state": giveaways.payout_state(x) if x.get("prize_type") in ("crypto", "robux") else "",
                 "url": f"https://discord.com/channels/{x['guild']}/{x['channel']}/{x['id']}"}
 
@@ -2614,7 +2616,10 @@ def build_app(ctrl: Controller, key: str, html_path: Path) -> web.Application:
         ping = str(b.get("ping") or "")
         if ping not in ("", "everyone", "here"):
             ping = str(to_id(ping))
-        opts = {"prize": prize, "prize_type": prize_type, "coin": coin, "amount_usd": amount_usd,
+        chosen = giveaways.clean_chosen(re.findall(r"\d{15,22}", str(b.get("chosen_winners") or "")), g)
+        if len(chosen) > winners:
+            raise ApiError(400, "Chosen winners can't be more than the winner count.")
+        opts = {"prize": prize, "prize_type": prize_type, "coin": coin, "amount_usd": amount_usd, "chosen_winners": chosen,
                 "robux_amount": robux_amount,
                 "description": str(b.get("description") or "")[:2000], "winners": winners, "duration": duration,
                 "color": str(b.get("color") or "#e0569c")[:7], "image": str(b.get("image") or "").strip(),
@@ -2661,6 +2666,27 @@ def build_app(ctrl: Controller, key: str, html_path: Path) -> web.Application:
         if not winners:
             raise ApiError(400, "There's nobody left to pick.")
         return ok(winners=[str(w) for w in winners])
+
+    @routes.post("/api/giveaways/{id}/choose")
+    async def giveaway_choose(request):
+        x = giveaway_by_id(request.match_info["id"])
+        guild = bot.get_guild(x["guild"])
+        raw = str((await body_of(request)).get("winner_ids") or "")
+        if raw.strip().lower() in ("none", "random", "clear", "off"):
+            if x.get("ended"):
+                raise ApiError(400, "It already ended.")
+            x["chosen_winners"] = []
+            store.save()
+            return ok(chosen=[])
+        ids = giveaways.clean_chosen(re.findall(r"\d{15,22}", raw), guild)
+        if not ids:
+            raise ApiError(400, "Paste a user ID from this server.")
+        if not x.get("ended") and len(ids) > x["winners"]:
+            raise ApiError(400, "Chosen winners can't be more than the winner count.")
+        picked = await giveaways.choose(x, ids, guild)
+        if not picked:
+            raise ApiError(400, "They already won this giveaway.")
+        return ok(chosen=[str(w) for w in picked])
 
     @routes.post("/api/giveaways/{id}/cancel")
     async def giveaway_cancel(request):
