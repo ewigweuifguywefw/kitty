@@ -299,6 +299,43 @@ async def add_manual_vouch(guild, buyer, amount: float = 0, text: str = "", by=N
     return v, total, ""
 
 
+async def add_manual_vouches(guild, target_id, buyer_id=0, count=1, amount=0, text="", by=None):
+    owner_id = int(getattr(guild, "owner_id", 0) or 0)
+    target_id = int(target_id or 0)
+    buyer_id = int(buyer_id or 0)
+    try:
+        count = int(count)
+    except (TypeError, ValueError):
+        return [], None, "number of vouches must be between 1 and 500."
+    if not owner_id or not target_id:
+        return [], None, "couldn't find who the vouches are for."
+    if not 1 <= count <= 500:
+        return [], None, "number of vouches must be between 1 and 500."
+    if buyer_id and buyer_id == target_id:
+        return [], None, "the buyer can't vouch for themselves."
+    target = guild.get_member(target_id)
+    buyer = guild.get_member(buyer_id) if buyer_id else None
+    if getattr(target, "bot", False) or getattr(buyer, "bot", False):
+        return [], None, "bots can't get vouches."
+    from_id = buyer_id or (owner_id if target_id != owner_id else 0)
+    now = time.time()
+    added = []
+    for i in range(count):
+        v = {"for": target_id, "from": from_id, "stars": 5,
+             "text": (text or "").strip()[:500] if i == 0 else "", "order": "", "at": now + i / 1000,
+             "manual": True, "manual_by": int(by) if by else None}
+        if amount and i == 0:
+            v["amount"] = round(float(amount), 2)
+        added.append(v)
+    vouches(guild.id).setdefault(str(target_id), []).extend(added)
+    m.store.save()
+    total = None
+    if amount and buyer_id:
+        import shop
+        total = await shop.record_spend(guild, buyer_id, float(amount))
+    return added, total, ""
+
+
 class ManualVouchModal(discord.ui.Modal, title="add vouch"):
     buyer = discord.ui.TextInput(label="buyer", placeholder="@user or user id", max_length=40)
     amount = discord.ui.TextInput(label="amount paid", placeholder="50", required=False, max_length=20)

@@ -2982,7 +2982,8 @@ def build_app(ctrl: Controller, key: str, html_path: Path) -> web.Application:
                                 "status": o["status"], "confs": o.get("confs", 0), "need": o["need"], "created": o["created"],
                                 "for": who.display_name if who else str(o["for"]), "txid": o.get("txid"),
                                 "tx_url": crypto.COINS[o["coin"]]["tx"].format(o["txid"]) if o.get("txid") else None,
-                                "note": o.get("note"), "test": bool(o.get("test")),
+                                "note": o.get("note"), "test": bool(o.get("test")), "giveaway": bool(o.get("giveaway")),
+                                "manual": bool(o.get("manual")),
                                 "url": f"https://discord.com/channels/{g.id}/{o['channel']}/{o['message']}" if o.get("message") else None})
         return c
 
@@ -3018,6 +3019,17 @@ def build_app(ctrl: Controller, key: str, html_path: Path) -> web.Application:
         problem = await tickets.sync_guild(g)
         if problem:
             raise ApiError(400, "Saved, but " + problem[0].lower() + problem[1:])
+        return web.json_response(crypto_json(g))
+
+    @routes.post("/api/guilds/{gid}/crypto/{oid}/paid")
+    async def crypto_paid(request):
+        g = ctrl.guild(request.match_info["gid"])
+        o = crypto.orders().get(request.match_info["oid"])
+        if o is None or o["guild"] != g.id:
+            raise ApiError(404, "that payment request doesn't exist.")
+        problem = await crypto.mark_paid(o, None)
+        if problem:
+            raise ApiError(400, problem)
         return web.json_response(crypto_json(g))
 
     @routes.post("/api/guilds/{gid}/crypto/{oid}/cancel")
@@ -3444,12 +3456,15 @@ def build_app(ctrl: Controller, key: str, html_path: Path) -> web.Application:
         sm = tickets.rating_summary(g.id)
 
         def who(uid):
+            if not uid:
+                return "manual"
             mem = g.get_member(uid) or bot.get_user(uid)
             return mem.display_name if mem else str(uid)
         return {"channel": str(d["channel"]) if d["channel"] else "",
                 "counts": [{"user": who(r["user"]), "count": r["count"], "average": r["average"]} for r in d["counts"]],
                 "recent": [{"for": who(v["for"]), "from": who(v["from"]), "stars": v["stars"], "text": v["text"],
-                            "order": v["order"], "at": v["at"]} for v in d["recent"]],
+                            "order": v["order"], "at": v["at"], "amount": v.get("amount") or 0,
+                            "manual": bool(v.get("manual"))} for v in d["recent"]],
                 "ratings": {"average": sm["average"], "count": sm["count"], "asked": sm["asked"],
                             "staff": [{"user": who(int(sid)), "average": v["average"], "count": v["count"]}
                                       for sid, v in sm["staff"].items()]}}
@@ -3465,6 +3480,36 @@ def build_app(ctrl: Controller, key: str, html_path: Path) -> web.Application:
         vouch.cfg(g.id)["channel"] = to_id(b["channel"]) if b.get("channel") else 0
         store.save()
         return web.json_response(vouch_json(g))
+
+    @routes.post("/api/guilds/{gid}/vouch/add")
+    async def vouch_add(request):
+        g = ctrl.guild(request.match_info["gid"])
+        b = await body_of(request)
+        mode = str(b.get("mode") or "server")
+        if mode not in ("server", "person"):
+            raise ApiError(400, "pick server or specific person.")
+        count = int_in(b, "count", 1, 500, "number of vouches")
+        raw_amount = str(b.get("amount") or "").strip()
+        amount = vouch.parse_amount(raw_amount) if raw_amount else 0
+        if amount is None:
+            raise ApiError(400, "amount must be a dollar amount like 50 or 50.00.")
+
+        def user_id(key, label, required=False):
+            raw = str(b.get(key) or "").strip()
+            found = re.search(r"\d{15,25}", raw)
+            if not found:
+                if required or raw:
+                    raise ApiError(400, f"enter a valid {label}.")
+                return 0
+            return int(found.group())
+
+        target_id = int(g.owner_id or 0) if mode == "server" else user_id("target_id", "person user id", True)
+        buyer_id = user_id("buyer_id", "buyer user id")
+        added, total, problem = await vouch.add_manual_vouches(
+            g, target_id, buyer_id, count, amount, str(b.get("text") or ""))
+        if problem:
+            raise ApiError(400, problem)
+        return web.json_response({**vouch_json(g), "added": len(added), "total_spend": total})
 
     def assistant_json():
         users = []

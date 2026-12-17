@@ -1266,6 +1266,20 @@ input[type=number] { font-variant-numeric: tabular-nums; }
           <div class="card-head"><div class="ico"><i class="ic" data-ico="star"></i></div><div class="ttl"><h2>Vouches</h2></div></div>
           <div class="srow"><div class="sl"><b>Vouch channel</b></div><div class="sc"><select id="vc-channel" style="width:240px"></select></div></div>
           <div class="card-foot"><button class="btn primary" id="vc-save">Save</button></div>
+          <div class="sub-label" style="margin-top:14px">add vouches</div>
+          <div class="emb-2">
+            <label class="f"><span>add to</span><select id="vc-add-mode"><option value="server">server</option><option value="person">specific person</option></select></label>
+            <label class="f"><span>number of vouches</span><input type="number" id="vc-add-count" min="1" max="500" step="1" value="1"></label>
+          </div>
+          <div class="emb-2" style="margin-top:8px">
+            <label class="f"><span>person user id</span><input type="text" id="vc-add-target" placeholder="user id" disabled></label>
+            <label class="f"><span>buyer user id</span><input type="text" id="vc-add-buyer" placeholder="user id"></label>
+          </div>
+          <div class="emb-2" style="margin-top:8px">
+            <label class="f"><span>amount paid</span><input type="number" id="vc-add-amount" min="0" step="0.01" placeholder="optional"></label>
+            <label class="f"><span>message</span><input type="text" id="vc-add-text" maxlength="500"></label>
+          </div>
+          <div class="card-foot"><span class="note" id="vc-add-note"></span><button class="btn primary" id="vc-add">add vouches</button></div>
           <div class="sub-label" style="margin-top:14px">Most vouched</div>
           <div id="vc-counts"></div>
           <div class="sub-label" style="margin-top:14px">Recent vouches</div>
@@ -4645,11 +4659,28 @@ async function loadVouch() {
   let c; try { c = await api(`/guilds/${state.guildId}/vouch`); } catch (e) { return toast(e.message, true); }
   $('#vc-channel').innerHTML = channelOptions(c.channel, 'No channel');
   $('#vc-counts').innerHTML = c.counts.length ? c.counts.map(r => `<div class="tk-row"><div class="main"><b>${esc(r.user)}</b><span>${r.count} vouch${r.count === 1 ? '' : 'es'}</span></div><span>${'★'.repeat(Math.round(r.average))}${'☆'.repeat(5 - Math.round(r.average))} ${r.average}/5</span></div>`).join('') : '<div class="empty-note">No vouches yet.</div>';
-  $('#vc-recent').innerHTML = c.recent.length ? c.recent.map(v => `<div class="tk-row"><div class="main"><b>${'★'.repeat(v.stars)}${'☆'.repeat(5 - v.stars)} for ${esc(v.for)}</b><span>from ${esc(v.from)} · ${new Date(v.at * 1000).toLocaleString()}${v.order ? ' · order ' + esc(v.order) : ''}</span>${v.text ? `<span>${esc(v.text)}</span>` : ''}</div></div>`).join('') : '<div class="empty-note">No vouches yet.</div>';
+  $('#vc-recent').innerHTML = c.recent.length ? c.recent.map(v => `<div class="tk-row"><div class="main"><b>${'★'.repeat(v.stars)}${'☆'.repeat(5 - v.stars)} for ${esc(v.for)}</b><span>from ${esc(v.from)} · ${new Date(v.at * 1000).toLocaleString()}${v.order ? ' · order ' + esc(v.order) : ''}${v.amount ? ' · $' + Number(v.amount).toFixed(2) : ''}${v.manual ? ' · manual' : ''}</span>${v.text ? `<span>${esc(v.text)}</span>` : ''}</div></div>`).join('') : '<div class="empty-note">No vouches yet.</div>';
   const rt = c.ratings || {};
   $('#vc-ratings').innerHTML = rt.count ? `<div class="tk-row"><div class="main"><b>overall</b><span>${rt.asked || 0} asked · ${rt.count} rated</span></div><span>${'★'.repeat(Math.round(rt.average || 0))}${'☆'.repeat(5 - Math.round(rt.average || 0))} ${rt.average || '–'}/5</span></div>` + (rt.staff || []).map(s => `<div class="tk-row"><div class="main"><b>${esc(s.user)}</b><span>${s.count} rating${s.count === 1 ? '' : 's'}</span></div><span>${'★'.repeat(Math.round(s.average))}${'☆'.repeat(5 - Math.round(s.average))} ${s.average}/5</span></div>`).join('') : '<div class="empty-note">No ticket ratings yet.</div>';
 }
 $('#vc-save').onclick = async () => { if (await act(() => api(`/guilds/${state.guildId}/vouch`, 'PUT', { channel: $('#vc-channel').value }), 'Vouch settings saved.')) loadVouch(); };
+$('#vc-add-mode').onchange = () => { $('#vc-add-target').disabled = $('#vc-add-mode').value !== 'person'; };
+$('#vc-add').onclick = async () => {
+  const mode = $('#vc-add-mode').value;
+  const count = parseInt($('#vc-add-count').value, 10);
+  if (!count || count < 1 || count > 500) return toast('number of vouches must be between 1 and 500.', true);
+  if (mode === 'person' && !$('#vc-add-target').value.trim()) return toast('enter the person user id.', true);
+  const r = await act(() => api(`/guilds/${state.guildId}/vouch/add`, 'POST', {
+    mode, count, target_id: $('#vc-add-target').value.trim(), buyer_id: $('#vc-add-buyer').value.trim(),
+    amount: $('#vc-add-amount').value.trim(), text: $('#vc-add-text').value.trim()
+  }));
+  if (!r) return;
+  $('#vc-add-amount').value = '';
+  $('#vc-add-text').value = '';
+  $('#vc-add-note').textContent = `added ${r.added} vouch${r.added === 1 ? '' : 'es'}` + (r.total_spend != null ? ` · buyer total spend $${Number(r.total_spend).toFixed(2)}` : '');
+  toast(`added ${r.added} vouch${r.added === 1 ? '' : 'es'}.`);
+  loadVouch();
+};
 
 async function loadRobuxshop() {
   let c; try { c = await api(`/guilds/${state.guildId}/robuxshop`); } catch (e) { return toast(e.message, true); }
@@ -5272,6 +5303,7 @@ function renderCrypto(c) {
       ${o.test ? '<span class="cr-st">test</span>' : ''}<span class="cr-st ${o.status}">${ST[o.status] || o.status}</span>
       ${o.tx_url ? `<a class="btn sm ghost" href="${esc(o.tx_url)}" target="_blank">Transaction</a>` : ''}
       ${o.url ? `<a class="btn sm ghost" href="${esc(o.url)}" target="_blank">Open</a>` : ''}
+      ${['pending', 'seen', 'expired'].includes(o.status) && !o.test && !o.giveaway ? '<button class="btn sm primary" data-a="paid">mark paid</button>' : ''}
       ${['pending', 'seen', 'expired'].includes(o.status) ? '<button class="btn sm red" data-a="cancel">Cancel</button>' : ''}</div>`).join('')
     : '<div class="empty-note">No payment requests yet.</div>';
   dirtyRebase();
@@ -5291,9 +5323,18 @@ $('#cr-save').onclick = async () => {
   if (r) renderCrypto(r);
 };
 $('#cr-orders').onclick = async e => {
-  const b = e.target.closest('[data-a=cancel]'); if (!b) return;
+  const b = e.target.closest('[data-a]'); if (!b) return;
+  const oid = b.closest('.tk-row').dataset.oid;
+  if (b.dataset.a === 'paid') {
+    if (!await confirmBox('mark this payment as paid?', 'it logs as confirmed money and runs the normal paid flow.', 'mark paid')) return;
+    b.disabled = true;
+    const r = await act(() => api(`/guilds/${state.guildId}/crypto/${oid}/paid`, 'POST', {}), 'marked paid and logged as confirmed money.');
+    if (r) renderCrypto(r); else b.disabled = false;
+    return;
+  }
+  if (b.dataset.a !== 'cancel') return;
   if (!await confirmBox('Cancel this payment request?', 'The bot stops watching for it. If they already sent money, check the transaction by hand.', 'Cancel it')) return;
-  const r = await act(() => api(`/guilds/${state.guildId}/crypto/${b.closest('.tk-row').dataset.oid}/cancel`, 'POST', {}), 'Cancelled.');
+  const r = await act(() => api(`/guilds/${state.guildId}/crypto/${oid}/cancel`, 'POST', {}), 'Cancelled.');
   if (r) renderCrypto(r);
 };
 

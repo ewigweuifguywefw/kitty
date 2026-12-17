@@ -1,3 +1,11 @@
+# What changed: panel vouches by number and payment mark paid
+
+**cogs/vouch.py, panel.py, panel.html**
+- the panel vouches tab can add 1 to 500 vouches at once to the server or to a specific person by user id.
+- buyer user id and amount paid are optional. when both are given, the amount is logged once toward the buyer spend, tiers and buyer role, and toward the server received total. it is not multiplied by the number of vouches.
+- panel-added vouches are marked manual in recent vouches and do not post a pile of messages to the vouch channel.
+- payment request rows in the panel now have a mark paid button beside open and cancel. it uses the same confirmed flow as the invoice button, including linked orders, spend, tiers, vouches and receipts. test and giveaway requests do not get the button.
+
 # What changed: invoice mark paid and manual vouches
 
 **cogs/crypto.py, cogs/vouch.py, bot.py, core/help_menu.py**
