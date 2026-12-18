@@ -1,3 +1,11 @@
+# What changed: #socute poster fixes
+
+**cogs/socute.py, panel.py, panel.html, core/help_menu.py**
+- accessory posts say accessory, not accessorie.
+- new category choice hairs + accessories in the command and the panel, next to all, hairs and accessories. default stays all.
+- the channel has to be a text channel kitty can post in, in the command and the panel. if posting fails the check says so instead of nothing new, and those items stay queued for the next check.
+- a failed panel save no longer half applies, and item names can never ping everyone.
+
 # What changed: #socute new ugc auto post
 
 **cogs/socute.py, bot.py, panel.py, panel.html, core/help_menu.py**

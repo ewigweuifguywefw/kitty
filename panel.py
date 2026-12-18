@@ -1638,29 +1638,31 @@ def build_app(ctrl: Controller, key: str, html_path: Path) -> web.Application:
         b = await body_of(request)
         sm = socute_mod()
         c = sm.cfg(g.id)
+        updates = {}
         if "enabled" in b:
-            c["enabled"] = bool(b["enabled"])
+            updates["enabled"] = bool(b["enabled"])
         if "channel" in b:
             if b["channel"] in (None, ""):
-                c["channel_id"] = 0
+                updates["channel_id"] = 0
             else:
                 ch = g.get_channel(to_id(b["channel"]))
-                if not isinstance(ch, discord.TextChannel):
-                    raise ApiError(400, "Pick a text channel.")
-                c["channel_id"] = ch.id
+                if sm.channel_problem(ch):
+                    raise ApiError(400, "Pick a text channel kitty can post in.")
+                updates["channel_id"] = ch.id
         if "ping_role" in b:
             if b["ping_role"] in (None, ""):
-                c["ping_role_id"] = 0
+                updates["ping_role_id"] = 0
             else:
                 role = g.get_role(to_id(b["ping_role"]))
-                if role is None:
+                if role is None or role.id == g.id:
                     raise ApiError(400, "Pick a role.")
-                c["ping_role_id"] = role.id
+                updates["ping_role_id"] = role.id
         if "category" in b:
-            choice = str(b["category"] or "").lower()
-            if choice not in sm.CATEGORIES:
-                raise ApiError(400, "Pick all, hairs or accessories.")
-            c["category"] = choice
+            choice = sm.normalize_category(b["category"])
+            if not choice:
+                raise ApiError(400, "Pick all, hairs, accessories or hairs + accessories.")
+            updates["category"] = choice
+        c.update(updates)
         store.save()
         return web.json_response(socute_json(g))
 
@@ -1671,8 +1673,13 @@ def build_app(ctrl: Controller, key: str, html_path: Path) -> web.Application:
         result = await sm.check_guild(g.id)
         if not result.get("ok"):
             errors = {"off": "Turn it on first.", "no channel": "Pick a channel first.",
+                      "bad channel": "Couldn't post in that channel, pick a text channel kitty can post in.",
+                      "send failed": "Couldn't post in that channel, check kitty's permissions there.",
                       "fetch failed": "Couldn't pull #socute right now, try again in a bit."}
-            raise ApiError(400, errors.get(result.get("error"), "Check failed."))
+            message = errors.get(result.get("error"), "Check failed.")
+            if result.get("error") == "send failed" and result.get("posted"):
+                message = f"Posted {result['posted']}, then {message[0].lower()}{message[1:]}"
+            raise ApiError(400, message)
         if result.get("seeded"):
             text = "Ready, only new UGC from now on will post."
         elif result.get("posted"):

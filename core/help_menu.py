@@ -60,7 +60,7 @@ CATEGORIES = [
         ("{p}customize", "change your onboarding answers"),
         ("{p}ar add <trigger> | <response>", "auto responder // {p}ar list // {p}ar remove <#>"),
         ("{p}indie", "daily digest of new indie games that would work on roblox // on, off, channel, time, roblox, preview, now"),
-        ("{p}socute", "staff: auto post new #socute ugc // on, off, set #channel, ping @role, category all/hairs/accessories, check"),
+        ("{p}socute", "staff: auto post new #socute ugc // on, off, set #channel, ping @role, category all/hairs/accessories/hairs + accessories, check"),
     ]),
     ("profiles", "profiles & lookups", "roblox, tiktok, instagram, mourn, avatars", [
         ("{p}roblox <name / id / link>", "roblox profile card"),
