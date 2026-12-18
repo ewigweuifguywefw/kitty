@@ -73,6 +73,7 @@ import rep
 import wallettrack
 import setupcmds
 import digest
+import socute
 
 PREFIX = ","
 COLOR = 0x2B2D31
@@ -210,6 +211,8 @@ class ModBot(commands.Bot):
             await self.add_cog(setupcmds.SetupCmds(sys.modules[__name__]))
         if self.get_cog("Digest") is None:
             await self.add_cog(digest.Digest(sys.modules[__name__]))
+        if self.get_cog("Socute") is None:
+            await self.add_cog(socute.Socute(sys.modules[__name__]))
         self.add_view(giveaways.GiveawayView())
         self.add_view(tickets.PanelView())
         self.add_dynamic_items(tickets.TypeButton, tickets.TypeMenu)

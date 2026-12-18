@@ -1609,6 +1609,78 @@ def build_app(ctrl: Controller, key: str, html_path: Path) -> web.Application:
         store.save()
         return web.json_response({**digest_json(g), "result": "Digest posted."})
 
+    def socute_mod():
+        try:
+            import socute as socutemod
+        except ImportError:
+            raise ApiError(400, "The #socute poster isn't installed yet, pull the latest update first.")
+        if socutemod.m is None:
+            raise ApiError(400, "The #socute poster isn't loaded yet, restart the bot.")
+        return socutemod
+
+    def socute_json(g):
+        sm = socute_mod()
+        c = sm.cfg(g.id)
+        return {"enabled": bool(c.get("enabled")),
+                "channel": str(c.get("channel_id")) if c.get("channel_id") else "",
+                "ping_role": str(c.get("ping_role_id")) if c.get("ping_role_id") else "",
+                "category": (c.get("category") or "all").lower(),
+                "last_checked": int(c.get("last_checked") or 0),
+                "last_posted": int(c.get("last_posted") or 0)}
+
+    @routes.get("/api/guilds/{gid}/socute")
+    async def socute_get(request):
+        return web.json_response(socute_json(ctrl.guild(request.match_info["gid"])))
+
+    @routes.put("/api/guilds/{gid}/socute")
+    async def socute_put(request):
+        g = ctrl.guild(request.match_info["gid"])
+        b = await body_of(request)
+        sm = socute_mod()
+        c = sm.cfg(g.id)
+        if "enabled" in b:
+            c["enabled"] = bool(b["enabled"])
+        if "channel" in b:
+            if b["channel"] in (None, ""):
+                c["channel_id"] = 0
+            else:
+                ch = g.get_channel(to_id(b["channel"]))
+                if not isinstance(ch, discord.TextChannel):
+                    raise ApiError(400, "Pick a text channel.")
+                c["channel_id"] = ch.id
+        if "ping_role" in b:
+            if b["ping_role"] in (None, ""):
+                c["ping_role_id"] = 0
+            else:
+                role = g.get_role(to_id(b["ping_role"]))
+                if role is None:
+                    raise ApiError(400, "Pick a role.")
+                c["ping_role_id"] = role.id
+        if "category" in b:
+            choice = str(b["category"] or "").lower()
+            if choice not in sm.CATEGORIES:
+                raise ApiError(400, "Pick all, hairs or accessories.")
+            c["category"] = choice
+        store.save()
+        return web.json_response(socute_json(g))
+
+    @routes.post("/api/guilds/{gid}/socute/check")
+    async def socute_check(request):
+        g = ctrl.guild(request.match_info["gid"])
+        sm = socute_mod()
+        result = await sm.check_guild(g.id)
+        if not result.get("ok"):
+            errors = {"off": "Turn it on first.", "no channel": "Pick a channel first.",
+                      "fetch failed": "Couldn't pull #socute right now, try again in a bit."}
+            raise ApiError(400, errors.get(result.get("error"), "Check failed."))
+        if result.get("seeded"):
+            text = "Ready, only new UGC from now on will post."
+        elif result.get("posted"):
+            text = f"Posted {result['posted']} new item{'s' if result['posted'] != 1 else ''}."
+        else:
+            text = "Nothing new."
+        return web.json_response({**socute_json(g), "result": text})
+
     @routes.get("/api/guilds/{gid}/exchanges")
     async def exchanges_get(request):
         ctrl.guild(request.match_info["gid"])

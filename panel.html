@@ -1635,6 +1635,15 @@ input[type=number] { font-variant-numeric: tabular-nums; }
           <table class="dg-table"><thead><tr><th>exchange</th><th class="num">trust</th><th class="num">maker</th><th class="num">taker</th></tr></thead><tbody id="ex-rows"></tbody></table>
           <div class="card-foot"><span class="note" id="ex-state"></span><button class="btn" id="ex-post"><i class="ic" data-ico="send"></i>Post exchanges now</button></div>
         </div>
+        <div class="card">
+          <div class="card-head"><div class="ico"><i class="ic" data-ico="sparkle"></i></div><div class="ttl"><h2>#socute new ugc</h2></div>
+            <div class="end"><label class="switch"><input type="checkbox" id="sc-on"><span></span></label></div></div>
+          <div class="srow"><div class="sl"><b>Post in</b></div><div class="sc"><select id="sc-channel" style="width:240px"></select></div></div>
+          <div class="srow"><div class="sl"><b>Ping role</b></div><div class="sc"><select id="sc-ping" style="width:240px"></select></div></div>
+          <div class="srow"><div class="sl"><b>Category</b></div><div class="sc"><select id="sc-category" style="width:240px"><option value="all">all</option><option value="hairs">hairs</option><option value="accessories">accessories</option></select></div></div>
+          <div class="srow"><div class="sl"><b>Last checked</b></div><div class="sc"><span class="note" id="sc-last">never</span></div></div>
+          <div class="card-foot"><span class="note" id="sc-state"></span><button class="btn" id="sc-check"><i class="ic" data-ico="send"></i>Check now</button><button class="btn primary" id="sc-save">Save</button></div>
+        </div>
       </div>
     </div>
   </section>
@@ -4892,8 +4901,32 @@ async function loadDigests() {
   const gid = state.guildId;
   try { state.guild = await api('/guilds/' + gid); } catch (e) { toast(e.message, true); return; }
   if (gid !== state.guildId) return;
-  loadDigest(); loadExchanges(); loadPreview();
+  loadDigest(); loadExchanges(); loadPreview(); loadSocute();
 }
+async function loadSocute() {
+  let d; try { d = await api(`/guilds/${state.guildId}/socute`); } catch (e) { return toast(e.message, true); }
+  $('#sc-on').checked = d.enabled;
+  $('#sc-channel').innerHTML = channelOptions(d.channel, 'Pick a channel');
+  $('#sc-ping').innerHTML = '<option value="">Nobody</option>' + roleOptions(d.ping_role);
+  $('#sc-category').value = d.category || 'all';
+  $('#sc-last').textContent = d.last_checked ? new Date(d.last_checked * 1000).toLocaleString() : 'never';
+  dirtyRebase();
+}
+function socuteBody() {
+  return { enabled: $('#sc-on').checked, channel: $('#sc-channel').value || null,
+    ping_role: $('#sc-ping').value || null, category: $('#sc-category').value };
+}
+async function saveSocute() {
+  const r = await act(() => api(`/guilds/${state.guildId}/socute`, 'PUT', socuteBody()), '#socute saved.');
+  if (r) loadSocute(); return r;
+}
+$('#sc-save').onclick = () => saveSocute();
+$('#sc-on').onchange = async e => { if (!await saveSocute()) e.target.checked = !e.target.checked; };
+$('#sc-check').onclick = async () => {
+  if (!await saveSocute()) return;
+  const r = await act(() => api(`/guilds/${state.guildId}/socute/check`, 'POST'));
+  if (r) { loadSocute(); toast(r.result); }
+};
 function dgLink(e) {
   return e.url ? `<a href="${esc(e.url)}" target="_blank" rel="noopener">${esc(e.symbol)}</a>` : esc(e.symbol);
 }

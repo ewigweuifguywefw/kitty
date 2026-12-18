@@ -1,3 +1,11 @@
+# What changed: #socute new ugc auto post
+
+**cogs/socute.py, bot.py, panel.py, panel.html, core/help_menu.py**
+- kitty checks the #socute group every 5 minutes and posts new ugc as it gets published, pink container with picture, price and catalog link.
+- first check only marks what is already out, so nothing old spams. posted items never repeat.
+- staff: `,socute on/off`, `,socute set #channel`, `,socute ping @role` or `none`, `,socute category all/hairs/accessories`, `,socute check`, `,socute status`.
+- panel digests page has the same controls plus check now.
+
 # What changed: manual server vouches say manual
 
 **cogs/vouch.py**
