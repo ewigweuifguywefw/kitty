@@ -140,30 +140,6 @@ try:
     from curl_cffi.requests import AsyncSession as _ChromeSession
 except Exception:
     _ChromeSession = None
-_install_tried = False
-
-
-def _try_install_chrome_client():
-    global _install_tried
-    if _ChromeSession is not None or _install_tried:
-        return
-    _install_tried = True
-
-    def run():
-        import subprocess
-        import sys
-        exe = sys.executable
-        if exe.lower().endswith("pythonw.exe"):
-            exe = exe[:-11] + "python.exe"
-        try:
-            r = subprocess.run([exe, "-m", "pip", "install", "-q", "curl_cffi"], capture_output=True, text=True, timeout=300,
-                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-            print("socials: installed curl_cffi, press reload to use it" if r.returncode == 0
-                  else f"socials: couldn't install curl_cffi: {(r.stderr or r.stdout)[-300:]}")
-        except Exception as e:
-            print(f"socials: couldn't install curl_cffi: {e!r}")
-    import threading
-    threading.Thread(target=run, daemon=True).start()
 
 
 async def http_get(s, url, headers=None, timeout=6):
@@ -502,7 +478,6 @@ async def mourn_leaderboard(s, sort="referrals"):
 
 
 async def mourn(s, handle):
-    _try_install_chrome_client()
     started = time.time()
     user = prof = None
     lb_task = asyncio.ensure_future(asyncio.gather(
