@@ -17,7 +17,7 @@ The panel lets you:
 - **Settings** – bot token, the bot's status, start with Windows, shut down
 - **Logs** – everything the bot prints (also saved to bot.log)
 
-The bot starts automatically when you log in to Windows (turn this off in Settings).
+To start the bot when you log in to Windows, turn on **Start with Windows** in Settings.
 Closing the panel window does **not** stop the bot. Use Settings → Shut down for that.
 
 ## First-time setup

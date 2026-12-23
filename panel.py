@@ -5243,16 +5243,6 @@ async def _main_two(ctrls, state, logs: LogBuffer, base_dir):
             await asyncio.sleep(0.25)
     print(f"Control panel: http://{HOST}:{PORT}")
 
-    mod1 = ctrls[1].mod
-    if autostart_supported() and not mod1.store.data.get("autostart_configured"):
-        try:
-            set_autostart(True, base_dir / "panel.py")
-            print("The bot will now start automatically when you log in to Windows.")
-        except OSError as e:
-            print(f"Couldn't set up start-with-Windows: {e}")
-        mod1.store.data["autostart_configured"] = True
-        mod1.store.save()
-
     for slot in (1, 2):
         c = ctrls[slot]
         if slot_token(c.mod, slot):
