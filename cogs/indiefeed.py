@@ -628,6 +628,8 @@ class IndieFeed(commands.Cog):
         await m.safe_send(ctx, view=e, allowed_mentions=discord.AllowedMentions.none())
 
     @indie.command(name="on")
+    @commands.guild_only()
+    @commands.has_permissions(manage_guild=True)
     async def indie_on(self, ctx):
         c = cfg(ctx.guild.id)
         if not c["channel"]:
@@ -637,12 +639,16 @@ class IndieFeed(commands.Cog):
         await m.ok(ctx, f"the indie digest posts in <#{c['channel']}> every day at {c['time']}.", title="indie digest")
 
     @indie.command(name="off")
+    @commands.guild_only()
+    @commands.has_permissions(manage_guild=True)
     async def indie_off(self, ctx):
         cfg(ctx.guild.id)["enabled"] = False
         m.store.save()
         await m.ok(ctx, "the indie digest is off.", title="indie digest")
 
     @indie.command(name="channel")
+    @commands.guild_only()
+    @commands.has_permissions(manage_guild=True)
     async def indie_channel(self, ctx, channel: discord.TextChannel = None):
         channel = channel or ctx.channel
         cfg(ctx.guild.id)["channel"] = channel.id
@@ -650,6 +656,8 @@ class IndieFeed(commands.Cog):
         await m.ok(ctx, f"the indie digest goes in {channel.mention}.", title="indie digest")
 
     @indie.command(name="time")
+    @commands.guild_only()
+    @commands.has_permissions(manage_guild=True)
     async def indie_time(self, ctx, *, when: str):
         try:
             t = parse_time(when)
@@ -663,6 +671,8 @@ class IndieFeed(commands.Cog):
         await m.ok(ctx, f"the indie digest posts at {t} (your pc's time).", title="indie digest")
 
     @indie.command(name="roblox")
+    @commands.guild_only()
+    @commands.has_permissions(manage_guild=True)
     async def indie_roblox(self, ctx, setting: str = "", min_fit: int = None):
         c = cfg(ctx.guild.id)
         setting = setting.lower()
@@ -676,6 +686,8 @@ class IndieFeed(commands.Cog):
                else "the roblox filter is off: every game that passes the other filters shows up.", title="indie digest")
 
     @indie.command(name="preview")
+    @commands.guild_only()
+    @commands.has_permissions(manage_guild=True)
     async def indie_preview(self, ctx):
         async with ctx.typing():
             await fetch_all()
@@ -692,6 +704,8 @@ class IndieFeed(commands.Cog):
             await m.safe_send(ctx, view=build_digest(ctx.guild.id, picks, did, items))
 
     @indie.command(name="now")
+    @commands.guild_only()
+    @commands.has_permissions(manage_guild=True)
     async def indie_now(self, ctx, channel: discord.TextChannel = None):
         async with ctx.typing():
             await fetch_all()

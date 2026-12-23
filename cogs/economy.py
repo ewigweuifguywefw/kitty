@@ -915,6 +915,8 @@ class Economy(commands.Cog):
                           allowed_mentions=discord.AllowedMentions.none())
 
     @eco.command(name="reset", aliases=["wipe"])
+    @commands.guild_only()
+    @commands.has_permissions(manage_guild=True)
     async def eco_reset(self, ctx, user: Union[discord.Member, discord.User]):
         g = ctx.guild
         w = wallet(g.id, user.id)
@@ -930,16 +932,22 @@ class Economy(commands.Cog):
                                      ("their balance", f"{money(g, int(cfg(g.id)['start']))} (starting balance)"), color=m.GREEN))
 
     @eco.command(name="give")
+    @commands.guild_only()
+    @commands.has_permissions(manage_guild=True)
     async def eco_give(self, ctx, user: discord.Member, amount: int):
         add(ctx.guild.id, user.id, abs(amount))
         await self._admin_done(ctx, user, f"gave {money(ctx.guild, abs(amount))}")
 
     @eco.command(name="take")
+    @commands.guild_only()
+    @commands.has_permissions(manage_guild=True)
     async def eco_take(self, ctx, user: discord.Member, amount: int):
         add(ctx.guild.id, user.id, -abs(amount))
         await self._admin_done(ctx, user, f"took {money(ctx.guild, abs(amount))}")
 
     @eco.command(name="set")
+    @commands.guild_only()
+    @commands.has_permissions(manage_guild=True)
     async def eco_set(self, ctx, user: discord.Member, amount: int):
         set_field(ctx.guild.id, user.id, bal=max(0, amount))
         await self._admin_done(ctx, user, "set balance")

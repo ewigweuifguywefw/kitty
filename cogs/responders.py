@@ -106,6 +106,8 @@ class Responders(commands.Cog):
             "More options are in the kitty app → Community."))
 
     @ar.command(name="add")
+    @commands.guild_only()
+    @commands.has_permissions(manage_guild=True)
     async def ar_add(self, ctx, *, text: str):
         if "|" not in text:
             return await m.err(ctx, f"Use `{m.PREFIX}ar add trigger | response`.")
@@ -120,6 +122,8 @@ class Responders(commands.Cog):
         await m.ok(ctx, f"Added auto responder #{len(rs)}: messages containing **{discord.utils.escape_markdown(trigger)}** get a reply.")
 
     @ar.command(name="list")
+    @commands.guild_only()
+    @commands.has_permissions(manage_guild=True)
     async def ar_list(self, ctx):
         rs = responders(ctx.guild.id)
         if not rs:
@@ -129,6 +133,8 @@ class Responders(commands.Cog):
         await m.safe_send(ctx, view=ui.card("Auto responders", "\n".join(lines)[:4000]))
 
     @ar.command(name="remove", aliases=["delete", "del"])
+    @commands.guild_only()
+    @commands.has_permissions(manage_guild=True)
     async def ar_remove(self, ctx, number: int):
         rs = responders(ctx.guild.id)
         if not 1 <= number <= len(rs):

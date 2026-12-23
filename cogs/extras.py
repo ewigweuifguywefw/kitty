@@ -446,18 +446,24 @@ class Extras(commands.Cog):
         return r
 
     @role_cmd.command(name="add", aliases=["give"])
+    @commands.guild_only()
+    @commands.has_permissions(manage_roles=True)
     async def role_add(self, ctx, member: discord.Member, *, role: str):
         r = await self._role_arg(ctx, role)
         if r:
             await self._give(ctx, member, r)
 
     @role_cmd.command(name="remove", aliases=["take", "rm"])
+    @commands.guild_only()
+    @commands.has_permissions(manage_roles=True)
     async def role_remove(self, ctx, member: discord.Member, *, role: str):
         r = await self._role_arg(ctx, role)
         if r:
             await self._take(ctx, member, r)
 
     @role_cmd.command(name="create", aliases=["make", "new"])
+    @commands.guild_only()
+    @commands.has_permissions(manage_roles=True)
     async def role_create(self, ctx, *, text: str):
         parts = text.rsplit(" ", 1)
         colour = parse_color(parts[1]) if len(parts) == 2 else None
@@ -470,6 +476,8 @@ class Extras(commands.Cog):
         await m.ok(ctx, f"Created {r.mention}.")
 
     @role_cmd.command(name="delete", aliases=["del"])
+    @commands.guild_only()
+    @commands.has_permissions(manage_roles=True)
     async def role_delete(self, ctx, *, role: str):
         r = await self._role_arg(ctx, role)
         if not r:
@@ -487,6 +495,8 @@ class Extras(commands.Cog):
         await prompt.edit(view=ui.card("done", f"Deleted **@{name}**.", kind="ok"))
 
     @role_cmd.command(name="rename", aliases=["name"])
+    @commands.guild_only()
+    @commands.has_permissions(manage_roles=True)
     async def role_rename(self, ctx, *, text: str):
         if "|" not in text:
             return await m.err(ctx, f"Usage: `{m.PREFIX}role rename <role> | <new name>`")
@@ -504,6 +514,8 @@ class Extras(commands.Cog):
         await m.ok(ctx, f"Renamed **@{before}** to {r.mention}.")
 
     @role_cmd.command(name="color", aliases=["colour"])
+    @commands.guild_only()
+    @commands.has_permissions(manage_roles=True)
     async def role_color(self, ctx, *, text: str):
         parts = text.rsplit(" ", 1)
         colour = parse_color(parts[-1]) if len(parts) == 2 else None
@@ -519,6 +531,8 @@ class Extras(commands.Cog):
         await m.ok(ctx, f"{r.mention} is now `#{colour.value:06x}`.")
 
     @role_cmd.command(name="info", aliases=["i"])
+    @commands.guild_only()
+    @commands.has_permissions(manage_roles=True)
     async def role_info(self, ctx, *, role: str):
         r = await self._role_arg(ctx, role)
         if not r:
@@ -536,6 +550,8 @@ class Extras(commands.Cog):
         await m.safe_send(ctx, view=ui.card("role info", "", lines, thumb=thumb))
 
     @role_cmd.command(name="members", aliases=["inrole", "list"])
+    @commands.guild_only()
+    @commands.has_permissions(manage_roles=True)
     async def role_members(self, ctx, *, role: str):
         r = await self._role_arg(ctx, role)
         if not r:
@@ -547,6 +563,8 @@ class Extras(commands.Cog):
                           f"role; {r.mention}\n\n" + (("\n".join(lines) + more) or "nobody has this role.")))
 
     @role_cmd.command(name="all", aliases=["everyone", "humans", "bots"])
+    @commands.guild_only()
+    @commands.has_permissions(manage_roles=True)
     async def role_all(self, ctx, *, role: str):
         bots_only = ctx.invoked_with == "bots"
         take = False

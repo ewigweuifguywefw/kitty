@@ -957,6 +957,8 @@ async def antispam(ctx):
 
 
 @antispam.command(name="on", aliases=["enable"])
+@commands.guild_only()
+@commands.has_permissions(manage_guild=True)
 async def antispam_on(ctx):
     store.guild(ctx.guild.id)["antispam"]["enabled"] = True
     store.save()
@@ -964,6 +966,8 @@ async def antispam_on(ctx):
 
 
 @antispam.command(name="off", aliases=["disable"])
+@commands.guild_only()
+@commands.has_permissions(manage_guild=True)
 async def antispam_off(ctx):
     store.guild(ctx.guild.id)["antispam"]["enabled"] = False
     store.save()
@@ -971,6 +975,8 @@ async def antispam_off(ctx):
 
 
 @antispam.command(name="limit")
+@commands.guild_only()
+@commands.has_permissions(manage_guild=True)
 async def antispam_limit(ctx, messages: int, seconds: int):
     if not (2 <= messages <= 50) or not (1 <= seconds <= 120):
         return await err(ctx, "Messages must be 2–50 and seconds 1–120.")
@@ -981,6 +987,8 @@ async def antispam_limit(ctx, messages: int, seconds: int):
 
 
 @antispam.command(name="action")
+@commands.guild_only()
+@commands.has_permissions(manage_guild=True)
 async def antispam_action(ctx, action: str):
     action = action.lower()
     if action not in ("timeout", "kick", "ban"):
@@ -992,6 +1000,8 @@ async def antispam_action(ctx, action: str):
 
 
 @antispam.command(name="timeout")
+@commands.guild_only()
+@commands.has_permissions(manage_guild=True)
 async def antispam_timeout(ctx, minutes: int):
     if not 1 <= minutes <= 40320:
         return await err(ctx, "Minutes must be 1–40320 (28 days is Discord's max).")
@@ -1001,6 +1011,8 @@ async def antispam_timeout(ctx, minutes: int):
 
 
 @antispam.command(name="ignore")
+@commands.guild_only()
+@commands.has_permissions(manage_guild=True)
 async def antispam_ignore(ctx, channel: discord.TextChannel):
     ignored = store.guild(ctx.guild.id)["antispam"]["ignored_channels"]
     if channel.id in ignored:
@@ -1014,6 +1026,8 @@ async def antispam_ignore(ctx, channel: discord.TextChannel):
 
 
 @antispam.command(name="exempt")
+@commands.guild_only()
+@commands.has_permissions(manage_guild=True)
 async def antispam_exempt(ctx, role: discord.Role):
     exempt = store.guild(ctx.guild.id)["antispam"]["exempt_roles"]
     if role.id in exempt:
@@ -1034,6 +1048,8 @@ async def bannedwords(ctx):
 
 
 @bannedwords.command(name="add")
+@commands.guild_only()
+@commands.has_permissions(manage_guild=True)
 async def bw_add(ctx, *, words: str):
     current = store.guild(ctx.guild.id)["banned_words"]
     added = []
@@ -1053,6 +1069,8 @@ async def bw_add(ctx, *, words: str):
 
 
 @bannedwords.command(name="remove", aliases=["delete", "del"])
+@commands.guild_only()
+@commands.has_permissions(manage_guild=True)
 async def bw_remove(ctx, *, word: str):
     current = store.guild(ctx.guild.id)["banned_words"]
     word = word.strip().lower()
@@ -1064,6 +1082,8 @@ async def bw_remove(ctx, *, word: str):
 
 
 @bannedwords.command(name="list")
+@commands.guild_only()
+@commands.has_permissions(manage_guild=True)
 async def bw_list(ctx):
     words = store.guild(ctx.guild.id)["banned_words"]
     text = ", ".join(f"||{w}||" for w in words) if words else "No banned words yet."
@@ -1071,6 +1091,8 @@ async def bw_list(ctx):
 
 
 @bannedwords.command(name="clear")
+@commands.guild_only()
+@commands.has_permissions(manage_guild=True)
 async def bw_clear(ctx):
     store.guild(ctx.guild.id)["banned_words"] = []
     store.save()
